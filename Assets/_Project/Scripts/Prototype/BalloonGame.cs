@@ -74,6 +74,8 @@ namespace Puppet.Prototype
         public float countInBeats = 4f;
         public float pauseBeatsAfterFail = 2f;
         public float snapPauseBeats = 3f;
+        [Tooltip("Beats the success shine plays before the caps fly off and the next sequence comes.")]
+        public float successShineBeats = 1f;
 
         [Header("Sequence")]
         [Tooltip("Never more than this many keys held at once (keyboard ghosting).")]
@@ -147,6 +149,7 @@ namespace Puppet.Prototype
         int stepIndex;
         bool pendingNewSequence;
         bool firstSequenceOfStage = true;
+        double successEndBeat;
         int currentLength;
         AudioClip grabClip, popClip, successClip, spawnClip, wrongClip, resistClip, swapClip, snapClip;
 
@@ -230,19 +233,21 @@ namespace Puppet.Prototype
                     break;
 
                 case Phase.Success:
-                    if (!AnyHeld())
+                    // Keep momentum: shine once, caps fly off, next sequence on the next beat.
+                    // No need to release the keys first.
+                    if (beat >= successEndBeat)
                     {
                         ReleaseHeld();
                         currentLength++;
                         pendingNewSequence = true;
-                        NextStartBeat = Math.Ceiling(beat) + 2;
+                        NextStartBeat = Math.Ceiling(beat + 0.5);
                         CurrentPhase = Phase.Waiting;
                     }
                     break;
 
                 case Phase.Snap:
-                    if (!AnyHeld()) ReleaseHeld();
-                    if (beat >= NextStartBeat && !AnyHeld())
+                    if (beat >= successEndBeat) ReleaseHeld();
+                    if (beat >= NextStartBeat)
                     {
                         if (StageIndex >= stages.Count - 1)
                         {
@@ -254,18 +259,11 @@ namespace Puppet.Prototype
                         firstSequenceOfStage = true;
                         currentLength = Stage.lengthStart;
                         pendingNewSequence = true;
-                        NextStartBeat = Math.Ceiling(beat) + 2;
+                        NextStartBeat = Math.Ceiling(beat + 0.5);
                         CurrentPhase = Phase.Waiting;
                     }
                     break;
             }
-        }
-
-        bool AnyHeld()
-        {
-            foreach (var b in balloons)
-                if (b.state == BalloonState.Held && kbNow[b.key].isPressed) return true;
-            return false;
         }
 
         void ReleaseHeld()
@@ -413,6 +411,7 @@ namespace Puppet.Prototype
             sfx.PlayOneShot(successClip);
             GameEvents.Raise(Judgement.Perfect);
             Tension = Mathf.Clamp01(Tension + Stage.gainPerSuccess);
+            successEndBeat = beat + successShineBeats;
 
             if (Tension >= 1f)
             {
@@ -533,7 +532,7 @@ namespace Puppet.Prototype
             var any = new List<Key>();
             foreach (var k in keyX.Keys)
             {
-                if (used.Contains(k)) continue;
+                if (used.Contains(k) || (kbNow != null && kbNow[k].isPressed)) continue;
                 any.Add(k);
                 if (Mathf.Abs(keyX[k] - keyX[from]) >= minJump) far.Add(k);
             }
@@ -549,7 +548,11 @@ namespace Puppet.Prototype
         /// </summary>
         List<Key> ZigZag(int length)
         {
-            var all = new List<Key>(keyX.Keys);
+            // Skip keys the player is still holding from the previous sequence.
+            var all = new List<Key>();
+            foreach (var k in keyX.Keys)
+                if (kbNow == null || !kbNow[k].isPressed) all.Add(k);
+            if (all.Count < length) all = new List<Key>(keyX.Keys);
             var result = new List<Key>();
             float minX = float.MaxValue, maxX = float.MinValue;
             foreach (var x in keyX.Values) { minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); }

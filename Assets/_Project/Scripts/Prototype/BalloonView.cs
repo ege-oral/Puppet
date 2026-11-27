@@ -34,12 +34,10 @@ namespace Puppet.Prototype
         const float ArtAspect = 197f / 224f;
 
         [Header("Success shine")]
-        [Tooltip("Seconds for the light band to sweep one cap.")]
-        public float shineDuration = 0.7f;
+        [Tooltip("Seconds for the light band to sweep one cap. Plays once per completed sequence.")]
+        public float shineDuration = 0.5f;
         [Tooltip("Delay between neighbouring caps (left to right wave).")]
-        public float shineStagger = 0.12f;
-        [Tooltip("Seconds between repeated sweeps while the keys stay held.")]
-        public float shinePeriod = 1.5f;
+        public float shineStagger = 0.08f;
         [Tooltip("Max tilt in degrees (top leans back, then forward).")]
         public float shineTilt = 35f;
 
@@ -207,11 +205,11 @@ namespace Puppet.Prototype
                         rot = Mathf.Sin(Time.time * 2f + i) * 2f;
                         if (shineStart >= 0f)
                         {
-                            // Left-to-right wave, repeating while held.
+                            // Left-to-right wave, plays once.
                             float local = Time.time - shineStart - heldOrder * shineStagger;
                             if (local >= 0f)
                             {
-                                float u = Mathf.Repeat(local, shinePeriod) / shineDuration;
+                                float u = local / shineDuration;
                                 if (u <= 1f)
                                 {
                                     float e = u * u * (3f - 2f * u);         // smoothstep
@@ -247,9 +245,9 @@ namespace Puppet.Prototype
                     }
                     case BalloonState.Released:
                     {
-                        float t = s.animTime / 0.8f;
+                        float t = s.animTime / 0.45f;
                         scale = 0.9f;
-                        offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 700f);
+                        offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 600f);
                         alpha = 1f - t;
                         if (t >= 1f) s.done = true;
                         break;
@@ -307,13 +305,14 @@ namespace Puppet.Prototype
                 BalloonGame.Phase.Idle =>
                     "Press each letter before it pops, and keep holding it.\n" +
                     "Never press the dark ones.  Press SPACE to start",
-                BalloonGame.Phase.Waiting => until > 0 ? until.ToString() : "",
+                // Countdown only for real pauses (game start), not the quick hand-off between sequences.
+                BalloonGame.Phase.Waiting => until >= 2 ? until.ToString() : "",
                 BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Swap =>
                     $"Swap! Move your finger to {KeyboardLayout.ToChar(step.swapTo)}",
                 BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Resist =>
                     "Don't press it. Resist!",
-                BalloonGame.Phase.Success => "Bravo! Release all keys",
-                BalloonGame.Phase.Snap => $"The {Title(game.stages[snappedStage].name)} string snapped! Release all keys",
+                BalloonGame.Phase.Success => "Bravo!",
+                BalloonGame.Phase.Snap => $"The {Title(game.stages[snappedStage].name)} string snapped!",
                 BalloonGame.Phase.Failed => game.Attempt == 1
                     ? $"{game.FailReason} New sequence in {until}"
                     : $"{game.FailReason} Retry {game.Attempt}/{game.MaxAttempts} in {until}",
