@@ -37,13 +37,20 @@ namespace Puppet.PrototypeEditor
             bars.depth = -10;
             bars.orthographic = true;
 
+            // Deniz's 2.5D camera: slight perspective, FOV 38, 11 units back (his CameraRig values).
             var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener), typeof(LetterboxCamera)).GetComponent<Camera>();
             cam.tag = "MainCamera";
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Background;
-            cam.orthographic = true;
-            cam.orthographicSize = 5.4f;
-            cam.transform.position = new Vector3(9.6f, 3.4f, -10f);
+            cam.orthographic = false;
+            cam.fieldOfView = 38f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 200f;
+            cam.transform.position = new Vector3(0.35f, 2.7f, -11f);
+            cam.transform.rotation = Quaternion.LookRotation(new Vector3(0.35f, 2.1f, 0f) - cam.transform.position);
+
+            var sun = new GameObject("Sun", typeof(Light)).GetComponent<Light>();
+            sun.type = LightType.Directional;
 
             var canvas = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)).GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -83,10 +90,11 @@ namespace Puppet.PrototypeEditor
             view.canvasRoot = (RectTransform)canvas.transform;
             view.capSprites = sprites;
 
-            // Edmund (Ege's art), standing by his bed.
+            // Edmund (Ege's art) at Deniz's "wake" point by the bed, sized to Deniz's rooms.
+            const float k = 0.6f; // sprite-apartment scale -> Deniz's world
             var puppet = new GameObject("Puppet (Edmund)");
-            puppet.transform.position = new Vector3(5.2f, 0f, -1f);
-            puppet.transform.localScale = Vector3.one * 0.85f;
+            puppet.transform.position = new Vector3(-1.6f, 0f, 0f);
+            puppet.transform.localScale = Vector3.one * 0.85f * k;
             var rig = puppet.AddComponent<PuppetRig>();
             rig.clock = clock;
             rig.art = BalloonSceneBuilder.LoadEdmundArt();
@@ -94,28 +102,30 @@ namespace Puppet.PrototypeEditor
             cam.gameObject.AddComponent<CameraPunch>().clock = clock;
             cam.gameObject.AddComponent<ScreenShake>();
 
-            // Rooms + door.
+            // Deniz's environment: his Home set as the bedroom, extended with bathroom, kitchen, living room.
             var door = new GameObject("FrontDoor").transform;
-            door.position = new Vector3(41.6f, 0f, 0f);
-            var decor = new GameObject("Apartment (decor)").AddComponent<ApartmentDecor>();
+            door.position = new Vector3(19.5f, 0f, 0f);
+            var decor = new GameObject("Apartment (Deniz's environment)").AddComponent<DenizApartmentDecor>();
             decor.door = door;
+            decor.sun = sun;
+            decor.cam = cam;
 
-            // The morning routine.
+            // The morning routine (props in Deniz's box style, scaled into his rooms).
             var stations = new List<Station>
             {
-                MakeStation("Shower", StationKind.Shower, 15.2f, 0f, "Happy", new TaskSpec
+                MakeStation("Shower", StationKind.Shower, 4.4f, 0f, "Happy", k, new TaskSpec
                 {
                     name = "Take shower", keys = new[] { "H", "C", "S" }, patient = true, waitForRelease = true,
                 }),
-                MakeStation("Coffee", StationKind.Coffee, 23.6f, -0.9f, "Love", new TaskSpec
+                MakeStation("Coffee", StationKind.Coffee, 9.2f, -0.9f * k, "Love", k, new TaskSpec
                 {
                     name = "Brew coffee", length = 3, beatsPerBalloon = 3f, waitForRelease = false,
                 }),
-                MakeStation("Breakfast", StationKind.Breakfast, 28.3f, -0.6f, "Laughing", new TaskSpec
+                MakeStation("Breakfast", StationKind.Breakfast, 11.9f, -0.6f * k, "Laughing", k, new TaskSpec
                 {
                     name = "Make breakfast", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false,
                 }),
-                MakeStation("Accordion", StationKind.Accordion, 36.2f, -1.3f, "Amazed", new TaskSpec
+                MakeStation("Accordion", StationKind.Accordion, 16.4f, -1.3f * k, "Amazed", k, new TaskSpec
                 {
                     name = "Clean the accordion", length = 4, beatsPerBalloon = 2f, waitForRelease = false,
                 }),
@@ -128,6 +138,15 @@ namespace Puppet.PrototypeEditor
             flow.keyboardRect = kbRect;
             flow.stations = stations;
             flow.door = door;
+            // Deniz's camera + room bounds.
+            flow.perspective = true;
+            flow.camDistance = 11f;
+            flow.walkCamY = 2.7f; flow.walkLookY = 2.1f;
+            flow.taskCamY = 0.95f; flow.taskLookY = 0.35f;
+            flow.taskCamOffsetX = -3.8f;
+            flow.camMinX = 0.35f; flow.camMaxX = 13.65f;
+            flow.minX = -5.6f; flow.maxX = 19.8f;
+            flow.walkSpeed = 2.6f;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -138,13 +157,16 @@ namespace Puppet.PrototypeEditor
             Debug.Log($"[Puppet] Built {ScenePath}");
         }
 
-        static Station MakeStation(string name, StationKind kind, float x, float standOffset, string face, TaskSpec task)
+        static Station MakeStation(string name, StationKind kind, float x, float standOffset, string face, float scale, TaskSpec task)
         {
             var go = new GameObject($"Station: {name}");
             go.transform.position = new Vector3(x, 0f, 0f);
+            go.transform.localScale = Vector3.one * scale;
             var s = go.AddComponent<Station>();
             s.kind = kind;
+            s.deniz3D = true;
             s.standOffset = standOffset;
+            s.triggerRange = 0.75f;
             s.faceOnDone = face;
             s.task = task;
             return s;

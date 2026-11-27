@@ -35,6 +35,12 @@ namespace Puppet.Apartment
         public float taskCamOffsetX = -5.2f;
         public float camMinX = 9.6f, camMaxX = 33.4f;
 
+        [Header("Perspective camera (Deniz's 2.5D rig)")]
+        [Tooltip("On: perspective like Deniz's CameraRig (camera at y = cam Y, z = -distance, looking at look Y).")]
+        public bool perspective;
+        public float camDistance = 11f;
+        public float walkLookY = 2.1f, taskLookY = 0.9f;
+
         [Header("Keyboard (canvas y)")]
         public float keyboardShownY = -260f, keyboardHiddenY = -820f;
 
@@ -120,7 +126,7 @@ namespace Puppet.Apartment
             // Accordion follows Edmund once he picked it up.
             if (heldAccordion != null)
                 heldAccordion.position = Vector3.Lerp(heldAccordion.position,
-                    edmund.transform.position + new Vector3(0f, 1.25f * edmund.transform.lossyScale.y, -0.6f), 1f - Mathf.Exp(-10f * dt));
+                    edmund.transform.position + new Vector3(0f, 1.25f * edmund.transform.lossyScale.y, -0.6f * edmund.transform.lossyScale.y), 1f - Mathf.Exp(-10f * dt));
         }
 
         Station NextStation()
@@ -181,11 +187,16 @@ namespace Puppet.Apartment
 
         void UpdateCamera(float dt)
         {
-            Vector3 target = CameraTarget();
-            cam.transform.position = Vector3.Lerp(cam.transform.position, target, 1f - Mathf.Exp(-5f * dt));
+            float k = 1f - Mathf.Exp(-5f * dt);
+            cam.transform.position = Vector3.Lerp(cam.transform.position, CameraTarget(), k);
+            if (perspective) cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, CameraRotation(), k);
         }
 
-        void SnapCamera() => cam.transform.position = CameraTarget();
+        void SnapCamera()
+        {
+            cam.transform.position = CameraTarget();
+            if (perspective) cam.transform.rotation = CameraRotation();
+        }
 
         Vector3 CameraTarget()
         {
@@ -193,7 +204,14 @@ namespace Puppet.Apartment
             float offset = current != null ? taskCamOffsetX : 0f;
             float x = Mathf.Clamp(edmund.transform.position.x + offset, camMinX + offset, camMaxX);
             float y = current != null ? taskCamY : walkCamY;
-            return new Vector3(x, y, cam.transform.position.z);
+            return new Vector3(x, y, perspective ? -camDistance : cam.transform.position.z);
+        }
+
+        Quaternion CameraRotation()
+        {
+            var pos = CameraTarget();
+            float look = current != null ? taskLookY : walkLookY;
+            return Quaternion.LookRotation(new Vector3(pos.x, look, 0f) - pos);
         }
 
         // "Go right" arrow that appears if the player stands still at the start. A shape, not text.
@@ -204,7 +222,9 @@ namespace Puppet.Apartment
             var c = arrowHint.color;
             c.a = Mathf.MoveTowards(c.a, show ? 0.85f : 0f, dt * 3f);
             arrowHint.color = c;
-            arrowHint.transform.position = edmund.transform.position + new Vector3(1.6f + Mathf.Sin(Time.time * 5f) * 0.15f, 1.6f, -1f);
+            float s = edmund.transform.lossyScale.y / 0.85f; // tuned for the sprite apartment's Edmund
+            arrowHint.transform.localScale = Vector3.one * s;
+            arrowHint.transform.position = edmund.transform.position + new Vector3(1.6f + Mathf.Sin(Time.time * 5f) * 0.15f, 1.6f, -1f) * s;
         }
 
         void UpdateDoor()

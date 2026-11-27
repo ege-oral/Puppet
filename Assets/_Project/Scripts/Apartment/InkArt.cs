@@ -29,7 +29,7 @@ namespace Puppet.Apartment
         public static Sprite Box(float w, float h, Color fill, float hatch = 0.18f, float radius = 0.08f, float ink = 0.045f)
         {
             string key = $"box{w:0.00}x{h:0.00}{fill}{hatch:0.00}{radius:0.00}{ink:0.000}";
-            if (cache.TryGetValue(key, out var s)) return s;
+            if (cache.TryGetValue(key, out var s) && s != null) return s; // (stale after Play mode without domain reload)
 
             int pw = Mathf.Max(4, Mathf.RoundToInt(w * Ppu));
             int ph = Mathf.Max(4, Mathf.RoundToInt(h * Ppu));
@@ -74,7 +74,7 @@ namespace Puppet.Apartment
         public static Sprite Blob(float w, float h, Color fill, float ink = 0.04f)
         {
             string key = $"blob{w:0.00}x{h:0.00}{fill}{ink:0.000}";
-            if (cache.TryGetValue(key, out var s)) return s;
+            if (cache.TryGetValue(key, out var s) && s != null) return s; // (stale after Play mode without domain reload)
 
             int pw = Mathf.Max(4, Mathf.RoundToInt(w * Ppu));
             int ph = Mathf.Max(4, Mathf.RoundToInt(h * Ppu));
@@ -99,7 +99,7 @@ namespace Puppet.Apartment
         /// <summary>Soft round glow (white, tint with the renderer colour).</summary>
         public static Sprite Glow()
         {
-            if (cache.TryGetValue("glow", out var s)) return s;
+            if (cache.TryGetValue("glow", out var s) && s != null) return s; // (stale after Play mode without domain reload)
             const int n = 128;
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
@@ -117,7 +117,7 @@ namespace Puppet.Apartment
         /// <summary>Right-pointing cream arrow with an ink outline ("go this way"). A shape, not text.</summary>
         public static Sprite Arrow()
         {
-            if (cache.TryGetValue("arrow", out var s)) return s;
+            if (cache.TryGetValue("arrow", out var s) && s != null) return s; // (stale after Play mode without domain reload)
             const int w = 90, h = 80, t = 6;
             var px = new Color32[w * h];
             for (int y = 0; y < h; y++)
@@ -140,7 +140,7 @@ namespace Puppet.Apartment
         /// <summary>Plain white square (tint it); for flat fills and thin ink lines.</summary>
         public static Sprite Pixel()
         {
-            if (cache.TryGetValue("pixel", out var s)) return s;
+            if (cache.TryGetValue("pixel", out var s) && s != null) return s; // (stale after Play mode without domain reload)
             var px = new Color32[16];
             for (int i = 0; i < 16; i++) px[i] = new Color32(255, 255, 255, 255);
             s = Make(4, 4, px, 4f);
