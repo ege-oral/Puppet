@@ -115,6 +115,10 @@ namespace Puppet.Prototype
         [Header("Wrong press feedback")]
         [Range(0f, 1f)] public float wrongPressShake = 0.6f;
 
+        [Header("Embedding")]
+        [Tooltip("ENTER reloads the active scene. Turned off when the story (Kukla) runs this scene additively.")]
+        public bool restartOnEnter = true;
+
         public event Action<Balloon> BalloonPopped;
         public event Action<Balloon> BalloonGrabbed;
         public event Action<Balloon> BalloonSpawned;
@@ -205,7 +209,7 @@ namespace Puppet.Prototype
             var kb = kbNow = Keyboard.current;
             if (kb == null) return;
 
-            if (Pressed(Key.Enter))
+            if (restartOnEnter && Pressed(Key.Enter))
             {
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
                 return;
