@@ -48,7 +48,7 @@ tap(101, "X", "Period")
 tap(102, "W", "O", "X", "Period")
 hold(104, 3, "Q", "P", "Z", "Slash")  # final pose
 
-chart = {"title": "Prototype Test (metronome)", "bpm": 100, "lengthBeats": 110, "notes": notes}
+chart = {"title": "Prototype Test (metronome)", "bpm": 75, "lengthBeats": 110, "notes": notes}
 with open(sys.argv[1], "w") as f:
     json.dump(chart, f, indent=1)
 print(len(notes), "notes")

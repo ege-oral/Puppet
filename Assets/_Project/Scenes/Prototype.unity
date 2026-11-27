@@ -757,7 +757,7 @@ MonoBehaviour:
   game: {fileID: 210710482}
   judge: {fileID: 210710481}
   clock: {fileID: 210710480}
-  lookaheadBeats: 2
+  lookaheadBeats: 3
 --- !u!4 &1367594304
 Transform:
   m_ObjectHideFlags: 0

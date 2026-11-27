@@ -17,7 +17,7 @@ namespace Puppet.Prototype
         public BeatClock clock;
 
         [Tooltip("How many beats ahead a key starts lighting up.")]
-        public float lookaheadBeats = 2f;
+        public float lookaheadBeats = 3f;
 
         static readonly Color TapColor = new(0.2f, 0.95f, 1f);
         static readonly Color HoldColor = new(1f, 0.6f, 0.15f);
