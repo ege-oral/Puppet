@@ -12,17 +12,17 @@ using UnityEngine.UI;
 namespace Puppet.PrototypeEditor
 {
     /// <summary>
-    /// Menu: Puppet ▸ Build V1 Balloon Scene. Version 1 (balloons) on the team's typewriter
+    /// Menu: Puppet ▸ Build Efe's Scene Puppet. Version 1 (balloons) on the team's typewriter
     /// keyboard UI (same camera / canvas setup as KeyboardSceneBuilder), plus Edmund on the right.
     /// </summary>
     public static class BalloonSceneBuilder
     {
-        public const string ScenePath = "Assets/_Project/Scenes/V1_Balloon.unity";
+        public const string ScenePath = "Assets/_Project/Scenes/Efe's Scene Puppet.unity";
         const string KeysFolder = "Assets/_Game/Art/Keys";
 
         static readonly Color Background = new(0.12f, 0.09f, 0.08f);
 
-        [MenuItem("Puppet/Build V1 Balloon Scene")]
+        [MenuItem("Puppet/Build Efe's Scene Puppet")]
         public static void Build()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
