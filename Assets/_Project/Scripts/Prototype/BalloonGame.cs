@@ -1,0 +1,586 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+namespace Puppet.Prototype
+{
+    public enum BalloonKind { Normal, Cursed }
+    public enum BalloonState { Hidden, Inflating, Held, Popped, Released, Resisted, Swapping }
+
+    public class Balloon
+    {
+        public Key key;
+        public Key originalKey;
+        public Key swapFrom;
+        public BalloonKind kind;
+        public BalloonState state;
+        public double spawnBeat;
+        public double popBeat;
+
+        /// <summary>0..1 how inflated (1 = about to pop).</summary>
+        public float Progress(double beat) =>
+            Mathf.Clamp01((float)((beat - spawnBeat) / Math.Max(0.0001, popBeat - spawnBeat)));
+    }
+
+    public enum StepType { Grab, Resist, Swap }
+
+    public class Step
+    {
+        public StepType type;
+        public int balloon;
+        public Key swapTo;
+        public double startBeat;
+    }
+
+    /// <summary>One string = one stage. Difficulty lerps from Start to End as tension fills.</summary>
+    [Serializable]
+    public class StringStage
+    {
+        public string name = "BRONZE";
+        public Color color = new(0.8f, 0.5f, 0.25f);
+        [Tooltip("Tension gained per completed sequence (0.25 = 4 sequences to snap).")]
+        public float gainPerSuccess = 0.25f;
+        public float beatsStart = 2f, beatsEnd = 1.6f;
+        public int lengthStart = 3, lengthEnd = 4;
+        [Range(0, 1)] public float cursedChanceStart, cursedChanceEnd;
+        [Range(0, 1)] public float swapChanceStart, swapChanceEnd;
+        [Tooltip("First sequence of this stage is guaranteed to contain a cursed balloon.")]
+        public bool introduceCursed;
+        [Tooltip("First sequence of this stage is guaranteed to contain a swap.")]
+        public bool introduceSwap;
+    }
+
+    /// <summary>
+    /// VERSION 1 — Balloon sequence (+ strings, cursed balloons, swaps, escalation).
+    /// Grab each letter balloon before it pops and keep holding it. Dark (cursed) balloons
+    /// must NOT be pressed. A swap turns a held letter into another one: move that finger
+    /// without releasing the rest. Completed sequences fill the string's tension; when it is
+    /// full the string snaps. Bronze → Silver → Gold, then Edmund is free.
+    /// </summary>
+    public class BalloonGame : MonoBehaviour
+    {
+        public enum Phase { Idle, Waiting, Playing, Success, Failed, Snap, Free }
+
+        [Header("Systems")]
+        public BeatClock clock;
+        public AudioSource sfx;
+        [Tooltip("Optional. Empty = looping metronome at 'bpm'.")]
+        public AudioClip music;
+
+        [Header("Tempo")]
+        public float bpm = 75f;
+        public float countInBeats = 4f;
+        public float pauseBeatsAfterFail = 2f;
+        public float snapPauseBeats = 3f;
+
+        [Header("Sequence")]
+        [Tooltip("Never more than this many keys held at once (keyboard ghosting).")]
+        public int maxHeld = 4;
+        [Tooltip("Minimum horizontal distance (in key widths) between consecutive letters.")]
+        public float minJump = 3f;
+        [Tooltip("Extra attempts after the first failure.")]
+        public int retries = 2;
+        [Tooltip("Tension lost per failed attempt.")]
+        public float failPenalty = 0.1f;
+
+        [Header("Strings (stages)")]
+        public List<StringStage> stages = new()
+        {
+            new StringStage
+            {
+                name = "BRONZE", color = new Color(0.8f, 0.5f, 0.25f), gainPerSuccess = 0.25f,
+                beatsStart = 2f, beatsEnd = 1.6f, lengthStart = 3, lengthEnd = 4,
+                cursedChanceStart = 0.2f, cursedChanceEnd = 0.35f, introduceCursed = true,
+            },
+            new StringStage
+            {
+                name = "SILVER", color = new Color(0.8f, 0.83f, 0.88f), gainPerSuccess = 0.25f,
+                beatsStart = 1.7f, beatsEnd = 1.35f, lengthStart = 3, lengthEnd = 4,
+                cursedChanceStart = 0.25f, cursedChanceEnd = 0.3f,
+                swapChanceStart = 0.35f, swapChanceEnd = 0.6f, introduceSwap = true,
+            },
+            new StringStage
+            {
+                name = "GOLD", color = new Color(1f, 0.8f, 0.3f), gainPerSuccess = 0.2f,
+                beatsStart = 1.4f, beatsEnd = 1f, lengthStart = 4, lengthEnd = 5,
+                cursedChanceStart = 0.3f, cursedChanceEnd = 0.4f,
+                swapChanceStart = 0.5f, swapChanceEnd = 0.7f,
+            },
+        };
+
+        [Header("Wrong press feedback")]
+        [Range(0f, 1f)] public float wrongPressShake = 0.6f;
+
+        public event Action<Balloon> BalloonPopped;
+        public event Action<Balloon> BalloonGrabbed;
+        public event Action<Balloon> BalloonSpawned;
+        public event Action<Balloon> BalloonResisted;
+        public event Action<Balloon> SwapStarted;
+        /// <summary>Arg: index of the stage whose string just snapped.</summary>
+        public event Action<int> StringSnapped;
+        /// <summary>A letter that is neither the live target nor already held. No penalty, feedback only.</summary>
+        public event Action<Key> WrongKey;
+
+        public Phase CurrentPhase { get; private set; } = Phase.Idle;
+        public IReadOnlyList<Balloon> Balloons => balloons;
+        /// <summary>Index of the balloon that sits in the middle of the row.</summary>
+        public int LayoutIndex { get; private set; }
+        public Step CurrentStep => stepIndex < steps.Count ? steps[stepIndex] : null;
+        public bool CurrentStepStarted { get; private set; }
+        public int Attempt { get; private set; } = 1;
+        public int MaxAttempts => retries + 1;
+        public int SequenceNumber { get; private set; }
+        public int Completed { get; private set; }
+        public int Abandoned { get; private set; }
+        public int StageIndex { get; private set; }
+        public StringStage Stage => stages[Mathf.Clamp(StageIndex, 0, stages.Count - 1)];
+        public float Tension { get; private set; }
+        public string FailReason { get; private set; } = "";
+        public double NextStartBeat { get; private set; }
+        public double Beat => clock != null && clock.IsRunning ? clock.Beat : 0;
+        public float BeatsPerBalloon => Mathf.Lerp(Stage.beatsStart, Stage.beatsEnd, Tension);
+
+        readonly List<Balloon> balloons = new();
+        readonly List<Step> steps = new();
+        int stepIndex;
+        bool pendingNewSequence;
+        bool firstSequenceOfStage = true;
+        int currentLength;
+        AudioClip grabClip, popClip, successClip, spawnClip, wrongClip, resistClip, swapClip, snapClip;
+
+        static readonly Dictionary<Key, float> keyX = new();
+
+        void Awake()
+        {
+            // Letters only, positioned like the on-screen typewriter keyboard (PuppetGame.KeyboardLayout).
+            keyX.Clear();
+            var rows = PuppetGame.KeyboardLayout.Rows;
+            for (int r = 0; r < rows.Length; r++)
+            for (int c = 0; c < rows[r].Length; c++)
+                keyX[rows[r][c]] = c + PuppetGame.KeyboardLayout.RowOffsets[r];
+
+            grabClip = ProceduralAudio.Blip(660f, 0.35f, 0.08f);
+            spawnClip = ProceduralAudio.Blip(440f, 0.12f, 0.05f);
+            popClip = ProceduralAudio.Pop();
+            successClip = ProceduralAudio.Arpeggio(660f);
+            wrongClip = ProceduralAudio.Blip(110f, 0.45f, 0.14f);
+            resistClip = ProceduralAudio.Blip(330f, 0.25f, 0.18f);
+            swapClip = ProceduralAudio.Arpeggio(990f, 0.2f);
+            snapClip = ProceduralAudio.Pop(1f);
+        }
+
+        // ---------- Input edges ----------
+
+        // Own edge detection (compare with last frame) instead of wasPressedThisFrame:
+        // same result for players, and it also works with simulated/stepped input.
+        readonly HashSet<Key> downLastFrame = new();
+        Keyboard kbNow;
+        bool Pressed(Key k) => kbNow[k].isPressed && !downLastFrame.Contains(k);
+
+        // Seed with keys already down (e.g. Enter still held after a restart).
+        void Start()
+        {
+            kbNow = Keyboard.current;
+            LateUpdate();
+        }
+
+        void LateUpdate()
+        {
+            if (kbNow == null) return;
+            downLastFrame.Clear();
+            foreach (var k in KeyLayout.AllKeys) if (kbNow[k].isPressed) downLastFrame.Add(k);
+            if (kbNow.spaceKey.isPressed) downLastFrame.Add(Key.Space);
+            if (kbNow.enterKey.isPressed) downLastFrame.Add(Key.Enter);
+        }
+
+        // ---------- Loop ----------
+
+        void Update()
+        {
+            var kb = kbNow = Keyboard.current;
+            if (kb == null) return;
+
+            if (Pressed(Key.Enter))
+            {
+                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                return;
+            }
+
+            double beat = Beat;
+
+            switch (CurrentPhase)
+            {
+                case Phase.Idle:
+                    if (Pressed(Key.Space)) Begin();
+                    break;
+
+                case Phase.Waiting:
+                case Phase.Failed:
+                    if (beat >= NextStartBeat)
+                    {
+                        if (pendingNewSequence) DealNewSequence();
+                        StartAttempt(NextStartBeat);
+                    }
+                    break;
+
+                case Phase.Playing:
+                    TickPlaying(beat);
+                    break;
+
+                case Phase.Success:
+                    if (!AnyHeld())
+                    {
+                        ReleaseHeld();
+                        currentLength++;
+                        pendingNewSequence = true;
+                        NextStartBeat = Math.Ceiling(beat) + 2;
+                        CurrentPhase = Phase.Waiting;
+                    }
+                    break;
+
+                case Phase.Snap:
+                    if (!AnyHeld()) ReleaseHeld();
+                    if (beat >= NextStartBeat && !AnyHeld())
+                    {
+                        if (StageIndex >= stages.Count - 1)
+                        {
+                            CurrentPhase = Phase.Free;
+                            break;
+                        }
+                        StageIndex++;
+                        Tension = 0f;
+                        firstSequenceOfStage = true;
+                        currentLength = Stage.lengthStart;
+                        pendingNewSequence = true;
+                        NextStartBeat = Math.Ceiling(beat) + 2;
+                        CurrentPhase = Phase.Waiting;
+                    }
+                    break;
+            }
+        }
+
+        bool AnyHeld()
+        {
+            foreach (var b in balloons)
+                if (b.state == BalloonState.Held && kbNow[b.key].isPressed) return true;
+            return false;
+        }
+
+        void ReleaseHeld()
+        {
+            foreach (var b in balloons)
+                if (b.state == BalloonState.Held) b.state = BalloonState.Released;
+        }
+
+        void Begin()
+        {
+            clock.bpm = bpm;
+            if (music != null) clock.Play(music, true);
+            else clock.Play(ProceduralAudio.MetronomeBar(bpm), true);
+
+            StageIndex = 0;
+            Tension = 0f;
+            currentLength = Stage.lengthStart;
+            firstSequenceOfStage = true;
+            DealNewSequence();
+            NextStartBeat = countInBeats;
+            CurrentPhase = Phase.Waiting;
+        }
+
+        void StartAttempt(double startBeat)
+        {
+            foreach (var b in balloons)
+            {
+                b.key = b.originalKey;
+                b.state = BalloonState.Hidden;
+            }
+            stepIndex = 0;
+            LayoutIndex = 0;
+            CurrentStepStarted = false;
+            steps[0].startBeat = startBeat;
+            CurrentPhase = Phase.Playing;
+        }
+
+        void TickPlaying(double beat)
+        {
+            // 1) Every grabbed balloon must stay held.
+            foreach (var b in balloons)
+            {
+                if (b.state == BalloonState.Held && !kbNow[b.key].isPressed)
+                {
+                    Fail(b, "Let go!");
+                    return;
+                }
+            }
+
+            var step = steps[stepIndex];
+            var cur = balloons[step.balloon];
+
+            // 2) Wrong letters: feedback only.
+            Key target = step.type == StepType.Swap ? step.swapTo : cur.key;
+            foreach (var k in keyX.Keys)
+            {
+                if (k == target || !Pressed(k) || IsHeldOrSwapping(k)) continue;
+                sfx.pitch = 1f;
+                sfx.PlayOneShot(wrongClip);
+                ScreenShake.Add(wrongPressShake);
+                WrongKey?.Invoke(k);
+            }
+
+            // 3) Start the current step on its beat.
+            if (!CurrentStepStarted)
+            {
+                if (beat < step.startBeat) return;
+                CurrentStepStarted = true;
+                cur.spawnBeat = step.startBeat;
+                cur.popBeat = step.startBeat + BeatsPerBalloon;
+
+                if (step.type == StepType.Swap)
+                {
+                    cur.swapFrom = cur.key;
+                    cur.key = step.swapTo;
+                    cur.state = BalloonState.Swapping;
+                    sfx.pitch = 1f;
+                    sfx.PlayOneShot(swapClip);
+                    SwapStarted?.Invoke(cur);
+                }
+                else
+                {
+                    cur.state = BalloonState.Inflating;
+                    LayoutIndex = step.balloon;
+                    sfx.pitch = 1f;
+                    sfx.PlayOneShot(spawnClip);
+                    BalloonSpawned?.Invoke(cur);
+                }
+            }
+
+            // 4) Resolve it.
+            switch (step.type)
+            {
+                case StepType.Grab:
+                case StepType.Swap:
+                    if (Pressed(cur.key))
+                    {
+                        cur.state = BalloonState.Held;
+                        sfx.pitch = 1f + stepIndex * 0.1f;
+                        sfx.PlayOneShot(grabClip);
+                        BalloonGrabbed?.Invoke(cur);
+                        GameEvents.Raise(Judgement.Good);
+                        Advance(beat);
+                    }
+                    else if (beat >= cur.popBeat)
+                    {
+                        Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
+                    }
+                    break;
+
+                case StepType.Resist:
+                    // Holding it counts too, not just a fresh press.
+                    if (kbNow[cur.key].isPressed)
+                    {
+                        Fail(cur, "You obeyed!");
+                    }
+                    else if (beat >= cur.popBeat)
+                    {
+                        cur.state = BalloonState.Resisted;
+                        sfx.pitch = 1f;
+                        sfx.PlayOneShot(resistClip);
+                        BalloonResisted?.Invoke(cur);
+                        Advance(beat);
+                    }
+                    break;
+            }
+        }
+
+        void Advance(double beat)
+        {
+            stepIndex++;
+            CurrentStepStarted = false;
+
+            if (stepIndex < steps.Count)
+            {
+                // Next step on the next beat (at least a quarter beat away).
+                steps[stepIndex].startBeat = Math.Ceiling(beat + 0.25);
+                return;
+            }
+
+            // Sequence complete.
+            Completed++;
+            firstSequenceOfStage = false;
+            sfx.pitch = 1f;
+            sfx.PlayOneShot(successClip);
+            GameEvents.Raise(Judgement.Perfect);
+            Tension = Mathf.Clamp01(Tension + Stage.gainPerSuccess);
+
+            if (Tension >= 1f)
+            {
+                sfx.PlayOneShot(snapClip);
+                ScreenShake.Add(1f);
+                StringSnapped?.Invoke(StageIndex);
+                GameEvents.RaiseStringCut(StageIndex);
+                NextStartBeat = Math.Ceiling(beat) + snapPauseBeats;
+                CurrentPhase = Phase.Snap;
+            }
+            else
+            {
+                CurrentPhase = Phase.Success;
+            }
+        }
+
+        bool IsHeldOrSwapping(Key k)
+        {
+            foreach (var b in balloons)
+            {
+                if (b.state == BalloonState.Held && b.key == k) return true;
+                if (b.state == BalloonState.Swapping && b.swapFrom == k) return true;
+            }
+            return false;
+        }
+
+        void Fail(Balloon culprit, string reason)
+        {
+            FailReason = reason;
+            foreach (var b in balloons)
+                if (b.state is BalloonState.Held or BalloonState.Inflating or BalloonState.Swapping)
+                    b.state = BalloonState.Popped;
+            culprit.state = BalloonState.Popped;
+
+            sfx.pitch = 1f;
+            sfx.PlayOneShot(popClip);
+            ScreenShake.Add(0.35f);
+            BalloonPopped?.Invoke(culprit);
+            GameEvents.Raise(Judgement.Miss);
+            Tension = Mathf.Max(0f, Tension - failPenalty);
+
+            NextStartBeat = Math.Ceiling(Beat) + pauseBeatsAfterFail;
+            CurrentPhase = Phase.Failed;
+            if (Attempt >= MaxAttempts)
+            {
+                Abandoned++;
+                pendingNewSequence = true; // new letters
+            }
+            else
+            {
+                Attempt++;
+            }
+        }
+
+        // ---------- Generation ----------
+
+        void DealNewSequence()
+        {
+            pendingNewSequence = false;
+            SequenceNumber++;
+            Attempt = 1;
+            balloons.Clear();
+            steps.Clear();
+
+            var stage = Stage;
+            float t = Tension;
+            int len = Mathf.Clamp(currentLength,
+                Mathf.Min(stage.lengthStart, stage.lengthEnd), Mathf.Max(stage.lengthStart, stage.lengthEnd));
+            currentLength = len;
+            float cursedP = Mathf.Lerp(stage.cursedChanceStart, stage.cursedChanceEnd, t);
+            float swapP = Mathf.Lerp(stage.swapChanceStart, stage.swapChanceEnd, t);
+
+            var keys = ZigZag(len);
+            var kinds = new BalloonKind[len];
+            for (int i = 1; i < len; i++)
+                if (UnityEngine.Random.value < cursedP) kinds[i] = BalloonKind.Cursed;
+
+            if (firstSequenceOfStage && stage.introduceCursed && Array.IndexOf(kinds, BalloonKind.Cursed) < 0 && len > 2)
+                kinds[UnityEngine.Random.Range(1, len)] = BalloonKind.Cursed;
+
+            // At least 2 to hold, never more than maxHeld.
+            int normals = 0;
+            foreach (var k in kinds) if (k == BalloonKind.Normal) normals++;
+            for (int i = len - 1; i >= 1 && normals < 2; i--)
+                if (kinds[i] == BalloonKind.Cursed) { kinds[i] = BalloonKind.Normal; normals++; }
+            for (int i = len - 1; i >= 1 && normals > maxHeld; i--)
+                if (kinds[i] == BalloonKind.Normal) { kinds[i] = BalloonKind.Cursed; normals--; }
+
+            for (int i = 0; i < len; i++)
+            {
+                balloons.Add(new Balloon { key = keys[i], originalKey = keys[i], kind = kinds[i], state = BalloonState.Hidden });
+                steps.Add(new Step { type = kinds[i] == BalloonKind.Cursed ? StepType.Resist : StepType.Grab, balloon = i });
+            }
+
+            bool wantSwap = UnityEngine.Random.value < swapP || (firstSequenceOfStage && stage.introduceSwap);
+            if (wantSwap) InsertSwap(keys);
+        }
+
+        void InsertSwap(List<Key> used)
+        {
+            // Insert after a random step that has at least one grab before (or at) it.
+            var options = new List<int>();
+            for (int s = 0; s < steps.Count; s++)
+            {
+                bool grabbedBefore = false;
+                for (int p = 0; p <= s; p++) grabbedBefore |= steps[p].type == StepType.Grab;
+                if (grabbedBefore) options.Add(s + 1);
+            }
+            if (options.Count == 0) return;
+            int at = options[UnityEngine.Random.Range(0, options.Count)];
+
+            var held = new List<int>();
+            for (int p = 0; p < at; p++) if (steps[p].type == StepType.Grab) held.Add(steps[p].balloon);
+            int target = held[UnityEngine.Random.Range(0, held.Count)];
+            Key from = balloons[target].originalKey;
+
+            var far = new List<Key>();
+            var any = new List<Key>();
+            foreach (var k in keyX.Keys)
+            {
+                if (used.Contains(k)) continue;
+                any.Add(k);
+                if (Mathf.Abs(keyX[k] - keyX[from]) >= minJump) far.Add(k);
+            }
+            var pool = far.Count > 0 ? far : any;
+            if (pool.Count == 0) return;
+
+            steps.Insert(at, new Step { type = StepType.Swap, balloon = target, swapTo = pool[UnityEngine.Random.Range(0, pool.Count)] });
+        }
+
+        /// <summary>
+        /// Zig-zag across the physical keyboard: each letter is on the opposite side of the
+        /// previous one, at least <see cref="minJump"/> key-widths away, so hands cross.
+        /// </summary>
+        List<Key> ZigZag(int length)
+        {
+            var all = new List<Key>(keyX.Keys);
+            var result = new List<Key>();
+            float minX = float.MaxValue, maxX = float.MinValue;
+            foreach (var x in keyX.Values) { minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); }
+            float mid = (minX + maxX) * 0.5f;
+
+            var first = all[UnityEngine.Random.Range(0, all.Count)];
+            result.Add(first);
+            int dir = keyX[first] > mid ? -1 : 1;
+
+            var candidates = new List<Key>();
+            int guard = 0;
+            while (result.Count < length && guard++ < 50)
+            {
+                float prev = keyX[result[^1]];
+                for (float jump = minJump; jump >= 0f; jump -= 1f)
+                {
+                    candidates.Clear();
+                    foreach (var k in all)
+                    {
+                        if (result.Contains(k)) continue;
+                        float dx = (keyX[k] - prev) * dir;
+                        if (dx >= jump && dx > 0f) candidates.Add(k);
+                    }
+                    if (candidates.Count > 0) break;
+                }
+                if (candidates.Count == 0) { dir = -dir; continue; }
+
+                result.Add(candidates[UnityEngine.Random.Range(0, candidates.Count)]);
+                dir = -dir;
+            }
+            return result;
+        }
+    }
+}

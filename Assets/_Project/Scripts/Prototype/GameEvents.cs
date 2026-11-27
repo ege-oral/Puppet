@@ -1,0 +1,18 @@
+using System;
+
+namespace Puppet.Prototype
+{
+    /// <summary>
+    /// Mode-agnostic feedback bus, so the puppet / camera react the same way no matter
+    /// which input prototype (chart, balloon, ...) is driving them.
+    /// </summary>
+    public static class GameEvents
+    {
+        public static event Action<Judgement> Judged;
+        public static void Raise(Judgement j) => Judged?.Invoke(j);
+
+        /// <summary>Arg: string index (0 = bronze, 1 = silver, 2 = gold).</summary>
+        public static event Action<int> StringCut;
+        public static void RaiseStringCut(int index) => StringCut?.Invoke(index);
+    }
+}
