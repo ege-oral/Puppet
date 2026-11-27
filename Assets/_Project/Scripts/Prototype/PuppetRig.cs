@@ -10,7 +10,6 @@ namespace Puppet.Prototype
     /// </summary>
     public class PuppetRig : MonoBehaviour
     {
-        public PrototypeGame game;
         public BeatClock clock;
 
         [Header("Pose")]
@@ -33,10 +32,10 @@ namespace Puppet.Prototype
 
         void Awake() => Build();
 
-        void OnEnable() { if (game != null) game.Judged += OnJudged; }
-        void OnDisable() { if (game != null) game.Judged -= OnJudged; }
+        void OnEnable() => GameEvents.Judged += OnJudged;
+        void OnDisable() => GameEvents.Judged -= OnJudged;
 
-        void OnJudged(RuntimeNote note, Judgement j)
+        void OnJudged(Judgement j)
         {
             if (j == Judgement.Perfect) bounce = 1f;
             else if (j == Judgement.Good) bounce = 0.5f;

@@ -6,7 +6,6 @@ namespace Puppet.Prototype
     [RequireComponent(typeof(Camera))]
     public class CameraPunch : MonoBehaviour
     {
-        public PrototypeGame game;
         public BeatClock clock;
         public float beatPunch = 0.04f;
         public float hitPunch = 0.12f;
@@ -21,10 +20,10 @@ namespace Puppet.Prototype
             baseSize = cam.orthographicSize;
         }
 
-        void OnEnable() { if (game != null) game.Judged += OnJudged; }
-        void OnDisable() { if (game != null) game.Judged -= OnJudged; }
+        void OnEnable() => GameEvents.Judged += OnJudged;
+        void OnDisable() => GameEvents.Judged -= OnJudged;
 
-        void OnJudged(RuntimeNote n, Judgement j)
+        void OnJudged(Judgement j)
         {
             if (j == Judgement.Perfect) hit = 1f;
             else if (j == Judgement.Good) hit = 0.5f;

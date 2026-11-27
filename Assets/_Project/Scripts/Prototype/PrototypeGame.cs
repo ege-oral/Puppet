@@ -106,6 +106,7 @@ namespace Puppet.Prototype
             }
             Tension = Mathf.Clamp01(Tension);
             Judged?.Invoke(note, j);
+            GameEvents.Raise(j);
         }
     }
 }

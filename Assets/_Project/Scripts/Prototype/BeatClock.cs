@@ -34,9 +34,10 @@ namespace Puppet.Prototype
             source.playOnAwake = false;
         }
 
-        public void Play(AudioClip clip)
+        public void Play(AudioClip clip, bool loop = false)
         {
             source.clip = clip;
+            source.loop = loop;
             dspStart = AudioSettings.dspTime + startDelay;
             source.PlayScheduled(dspStart);
             lastDsp = AudioSettings.dspTime;
