@@ -221,6 +221,7 @@ namespace Puppet.Prototype
                         {
                             tint = CursedTint;
                             rot = Mathf.Sin(Time.time * 5f) * 6f;
+                            tag = "DON'T"; // the one instruction word we keep
                         }
                         else
                         {
@@ -326,8 +327,8 @@ namespace Puppet.Prototype
                 s.glow.color = new Color(1f, 0.72f, 0.4f, 0.55f * shine);
                 s.glow.rectTransform.localScale = Vector3.one * (1f + 0.15f * shine);
                 s.group.alpha = alpha;
-                s.tag.text = tag; // only ever "PERFECT"
-                s.tag.color = new Color(Gold.r, Gold.g, Gold.b, flash);
+                s.tag.text = tag; // "DON'T" on cursed balloons, "PERFECT" on on-beat grabs
+                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f) : new Color(Gold.r, Gold.g, Gold.b, flash);
                 s.rope.enabled = !cursed;
             }
 
