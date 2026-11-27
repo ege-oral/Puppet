@@ -20,6 +20,8 @@ namespace Puppet.Prototype
         public double popBeat;
         /// <summary>Last grab landed on a beat.</summary>
         public bool perfect;
+        /// <summary>Onboarding balloon: never pops, just waits.</summary>
+        public bool patient;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
@@ -123,6 +125,25 @@ namespace Puppet.Prototype
         [Tooltip("Extra string tension per PERFECT grab.")]
         public float perfectTensionBonus = 0.02f;
 
+        [Header("Onboarding (taught by doing, no text)")]
+        [Tooltip("Start with the two lessons. Off = old flow (SPACE to start), handy for testing.")]
+        public bool onboarding = true;
+        [Tooltip("Lesson 1: patient balloons that never pop. Let go and the cap deflates back.")]
+        public string[] lessonOneKeys = { "F", "J", "D" };
+        [Tooltip("Lesson 2: first balloons that can pop, slowly. Unlimited retries.")]
+        public int lessonTwoLength = 3;
+        public float lessonTwoBeats = 3f;
+        [Tooltip("After a sequence: letting go starts the next one; holding on auto-continues after this many beats.")]
+        public float autoReleaseBeats = 1.5f;
+        [Tooltip("Beats after the ending before the 'play again' balloon appears.")]
+        public float restartDelayBeats = 3f;
+
+        /// <summary>0 = normal play, 1 = lesson 1 (press &amp; hold), 2 = lesson 2 (pops).</summary>
+        public int Lesson { get; private set; }
+
+        /// <summary>A held key was let go during lesson 1: the cap went back to waiting.</summary>
+        public event Action<Balloon> BalloonLetGo;
+
         /// <summary>A sequence was fully grabbed (fires before the success shine).</summary>
         public event Action SequenceCompleted;
         /// <summary>The held caps were let go after a success (they fly off now).</summary>
@@ -207,6 +228,96 @@ namespace Puppet.Prototype
         {
             kbNow = Keyboard.current;
             LateUpdate();
+            if (onboarding) StartLessonOne();
+        }
+
+        // ---------- Onboarding ----------
+
+        /// <summary>Lesson 1: the first letter is already waiting. No music yet: your first press starts it.</summary>
+        void StartLessonOne()
+        {
+            Lesson = 1;
+            SequenceNumber = 1;
+            Attempt = 1;
+            balloons.Clear();
+            steps.Clear();
+            foreach (var name in lessonOneKeys)
+            {
+                if (!Enum.TryParse(name, true, out Key k) || !keyX.ContainsKey(k)) continue;
+                balloons.Add(new Balloon { key = k, originalKey = k, state = BalloonState.Hidden, patient = true });
+                steps.Add(new Step { type = StepType.Grab, balloon = balloons.Count - 1 });
+            }
+            StartAttempt(double.MinValue);
+        }
+
+        void StartMusic()
+        {
+            if (clock.IsRunning) return;
+            clock.bpm = bpm;
+            if (music != null) clock.Play(music, true);
+            else clock.Play(ProceduralAudio.MetronomeBar(bpm), true);
+        }
+
+        /// <summary>Lesson 1 let-go: that cap deflates back to waiting, later ones vanish. No failure.</summary>
+        void Regress(int balloonIndex)
+        {
+            for (int j = balloonIndex; j < balloons.Count; j++)
+            {
+                var b = balloons[j];
+                if (j == balloonIndex)
+                {
+                    b.state = BalloonState.Inflating;
+                    BalloonLetGo?.Invoke(b);
+                }
+                else if (b.state != BalloonState.Hidden)
+                {
+                    if (b.state == BalloonState.Held) BalloonLetGo?.Invoke(b);
+                    b.state = BalloonState.Hidden;
+                }
+            }
+            for (int s = 0; s < steps.Count; s++)
+            {
+                if (steps[s].balloon != balloonIndex) continue;
+                stepIndex = s;
+                break;
+            }
+            CurrentStepStarted = true;
+            LayoutIndex = balloonIndex;
+            sfx.pitch = 0.7f;
+            sfx.PlayOneShot(spawnClip, 0.8f);
+        }
+
+        bool AnyHeldDown()
+        {
+            foreach (var b in balloons)
+                if (b.state == BalloonState.Held && kbNow[b.key].isPressed) return true;
+            return false;
+        }
+
+        /// <summary>After a completed sequence: what comes next (lesson 2, the strings, or more of the same).</summary>
+        void AfterSuccess(double beat)
+        {
+            ReleaseHeld();
+            NextStartBeat = Math.Ceiling(beat + 0.5);
+            CurrentPhase = Phase.Waiting;
+            pendingNewSequence = true;
+
+            if (Lesson == 1)
+            {
+                Lesson = 2;
+            }
+            else if (Lesson == 2)
+            {
+                Lesson = 0;
+                StageIndex = 0;
+                Tension = 0f;
+                currentLength = Stage.lengthStart;
+                firstSequenceOfStage = true;
+            }
+            else
+            {
+                currentLength++;
+            }
         }
 
         void LateUpdate()
@@ -253,15 +364,27 @@ namespace Puppet.Prototype
                     break;
 
                 case Phase.Success:
-                    // Keep momentum: shine once, caps fly off, next sequence on the next beat.
-                    // No need to release the keys first.
-                    if (beat >= successEndBeat)
+                    // Lesson 1 teaches letting go: the caps stay lit until every key is released.
+                    // Afterwards: letting go sends them off (next sequence on the next beat);
+                    // holding on auto-continues so the flow never stalls.
+                    bool released = !AnyHeldDown();
+                    if (Lesson == 1 ? released
+                        : (beat >= successEndBeat && released) || beat >= successEndBeat + autoReleaseBeats)
+                        AfterSuccess(beat);
+                    break;
+
+                case Phase.Free:
+                    // Play again = press the balloon that shows up. No text.
+                    if (balloons.Count == 0 && beat >= NextStartBeat)
                     {
-                        ReleaseHeld();
-                        currentLength++;
-                        pendingNewSequence = true;
-                        NextStartBeat = Math.Ceiling(beat + 0.5);
-                        CurrentPhase = Phase.Waiting;
+                        var k = ZigZag(1)[0];
+                        balloons.Add(new Balloon { key = k, originalKey = k, state = BalloonState.Inflating, patient = true });
+                        LayoutIndex = 0;
+                        BalloonSpawned?.Invoke(balloons[0]);
+                    }
+                    else if (balloons.Count == 1 && Pressed(balloons[0].key))
+                    {
+                        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
                     }
                     break;
 
@@ -271,6 +394,10 @@ namespace Puppet.Prototype
                     {
                         if (StageIndex >= stages.Count - 1)
                         {
+                            ReleaseHeld();
+                            balloons.Clear();
+                            steps.Clear();
+                            NextStartBeat = beat + restartDelayBeats;
                             CurrentPhase = Phase.Free;
                             break;
                         }
@@ -329,14 +456,14 @@ namespace Puppet.Prototype
 
         void TickPlaying(double beat)
         {
-            // 1) Every grabbed balloon must stay held.
-            foreach (var b in balloons)
+            // 1) Every grabbed balloon must stay held. (Lesson 1: letting go just deflates it back.)
+            for (int i = 0; i < balloons.Count; i++)
             {
-                if (b.state == BalloonState.Held && !kbNow[b.key].isPressed)
-                {
-                    Fail(b, "Let go!");
-                    return;
-                }
+                var b = balloons[i];
+                if (b.state != BalloonState.Held || kbNow[b.key].isPressed) continue;
+                if (b.patient) Regress(i);
+                else Fail(b, "Let go!");
+                return;
             }
 
             var step = steps[stepIndex];
@@ -358,8 +485,9 @@ namespace Puppet.Prototype
             {
                 if (beat < step.startBeat) return;
                 CurrentStepStarted = true;
-                cur.spawnBeat = step.startBeat;
-                cur.popBeat = step.startBeat + BeatsPerBalloon;
+                cur.spawnBeat = Math.Max(step.startBeat, beat);
+                cur.popBeat = cur.patient ? double.MaxValue
+                    : cur.spawnBeat + (Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
 
                 if (step.type == StepType.Swap)
                 {
@@ -385,11 +513,16 @@ namespace Puppet.Prototype
             {
                 case StepType.Grab:
                 case StepType.Swap:
-                    if (Pressed(cur.key))
+                    // Lesson 1: a key that's still held from before counts (no lift-and-repress).
+                    if (Pressed(cur.key) || (cur.patient && kbNow[cur.key].isPressed))
                     {
-                        // PERFECT = landed close to any beat.
+                        // The very first press starts the music.
+                        bool clockWasRunning = clock.IsRunning;
+                        StartMusic();
+
+                        // PERFECT = landed close to any beat (needs the beat to be running).
                         double offBeat = Math.Abs(beat - Math.Round(beat)) * (60.0 / bpm);
-                        cur.perfect = offBeat <= perfectWindow;
+                        cur.perfect = clockWasRunning && !cur.patient && offBeat <= perfectWindow;
                         if (cur.perfect)
                         {
                             Perfects++;
@@ -435,18 +568,26 @@ namespace Puppet.Prototype
             if (stepIndex < steps.Count)
             {
                 // Next step on the next beat (at least a quarter beat away).
-                steps[stepIndex].startBeat = Math.Ceiling(beat + 0.25);
+                // Lesson 1 doesn't wait for the beat: the next letter shows up right away.
+                var curBalloon = balloons[steps[stepIndex - 1].balloon];
+                steps[stepIndex].startBeat = curBalloon.patient ? double.MinValue : Math.Ceiling(beat + 0.25);
                 return;
             }
 
             // Sequence complete.
-            Completed++;
-            firstSequenceOfStage = false;
             // The held chord swells instead of a separate jingle (HoldMusic).
             SequenceCompleted?.Invoke();
             GameEvents.Raise(Judgement.Perfect);
-            Tension = Mathf.Clamp01(Tension + Stage.gainPerSuccess);
             successEndBeat = beat + successShineBeats;
+            if (Lesson > 0)
+            {
+                CurrentPhase = Phase.Success; // lessons don't touch the strings
+                return;
+            }
+
+            Completed++;
+            firstSequenceOfStage = false;
+            Tension = Mathf.Clamp01(Tension + Stage.gainPerSuccess);
 
             if (Tension >= 1f)
             {
@@ -486,10 +627,11 @@ namespace Puppet.Prototype
             ScreenShake.Add(0.35f);
             BalloonPopped?.Invoke(culprit);
             GameEvents.Raise(Judgement.Miss);
-            Tension = Mathf.Max(0f, Tension - failPenalty);
-
             NextStartBeat = Math.Ceiling(Beat) + pauseBeatsAfterFail;
             CurrentPhase = Phase.Failed;
+            if (Lesson > 0) return; // lessons: same letters again, as often as needed
+
+            Tension = Mathf.Max(0f, Tension - failPenalty);
             if (Attempt >= MaxAttempts)
             {
                 Abandoned++;
@@ -510,6 +652,17 @@ namespace Puppet.Prototype
             Attempt = 1;
             balloons.Clear();
             steps.Clear();
+
+            if (Lesson == 2)
+            {
+                // Plain letters only: the new thing to learn is "they can pop".
+                foreach (var k in ZigZag(lessonTwoLength))
+                {
+                    balloons.Add(new Balloon { key = k, originalKey = k, state = BalloonState.Hidden });
+                    steps.Add(new Step { type = StepType.Grab, balloon = balloons.Count - 1 });
+                }
+                return;
+            }
 
             var stage = Stage;
             float t = Tension;

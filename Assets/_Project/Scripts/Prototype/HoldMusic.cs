@@ -76,6 +76,7 @@ namespace Puppet.Prototype
             game.SwapStarted += OnSwap;
             game.SequenceCompleted += OnCompleted;
             game.SequenceCleared += OnCleared;
+            game.BalloonLetGo += OnLetGo;
             subscribed = true;
         }
 
@@ -87,6 +88,7 @@ namespace Puppet.Prototype
             game.SwapStarted -= OnSwap;
             game.SequenceCompleted -= OnCompleted;
             game.SequenceCleared -= OnCleared;
+            game.BalloonLetGo -= OnLetGo;
             subscribed = false;
         }
 
@@ -116,6 +118,13 @@ namespace Puppet.Prototype
         {
             var v = VoiceOf(b);
             if (v != null) Fade(v, voiceVolume * 0.2f, 0.08f);
+        }
+
+        // Lesson 1: a released key's note just fades (no sour clash, nothing failed).
+        void OnLetGo(Balloon b)
+        {
+            var v = VoiceOf(b);
+            if (v != null) Fade(v, 0f, 0.15f);
         }
 
         void OnPopped(Balloon b)
