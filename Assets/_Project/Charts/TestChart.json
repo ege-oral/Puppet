@@ -1,0 +1,634 @@
+{
+ "title": "Prototype Test (metronome)",
+ "bpm": 100,
+ "lengthBeats": 110,
+ "notes": [
+  {
+   "beat": 4,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 6,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 8,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 10,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 12,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 14,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 16,
+   "type": "tap",
+   "keys": [
+    "S"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 18,
+   "type": "tap",
+   "keys": [
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 20,
+   "type": "tap",
+   "keys": [
+    "F",
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 22,
+   "type": "tap",
+   "keys": [
+    "D",
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 24,
+   "type": "tap",
+   "keys": [
+    "F",
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 26,
+   "type": "tap",
+   "keys": [
+    "S",
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 28,
+   "type": "tap",
+   "keys": [
+    "A",
+    "F",
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 30,
+   "type": "tap",
+   "keys": [
+    "D",
+    "K",
+    "Semicolon"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 32,
+   "type": "tap",
+   "keys": [
+    "Z",
+    "M"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 34,
+   "type": "tap",
+   "keys": [
+    "A",
+    "Semicolon"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 36,
+   "type": "hold",
+   "keys": [
+    "F"
+   ],
+   "length": 3
+  },
+  {
+   "beat": 40,
+   "type": "hold",
+   "keys": [
+    "J"
+   ],
+   "length": 3
+  },
+  {
+   "beat": 44,
+   "type": "hold",
+   "keys": [
+    "D",
+    "K"
+   ],
+   "length": 3
+  },
+  {
+   "beat": 48,
+   "type": "hold",
+   "keys": [
+    "X",
+    "Comma"
+   ],
+   "length": 3
+  },
+  {
+   "beat": 52,
+   "type": "hold",
+   "keys": [
+    "A"
+   ],
+   "length": 7
+  },
+  {
+   "beat": 53,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 54,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 55,
+   "type": "tap",
+   "keys": [
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 56,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 57,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 58,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 60,
+   "type": "hold",
+   "keys": [
+    "Semicolon"
+   ],
+   "length": 7
+  },
+  {
+   "beat": 61,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 62,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 63,
+   "type": "tap",
+   "keys": [
+    "S"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 64,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 65,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 66,
+   "type": "tap",
+   "keys": [
+    "G"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 68,
+   "type": "hold",
+   "keys": [
+    "Q",
+    "Z"
+   ],
+   "length": 7
+  },
+  {
+   "beat": 69.0,
+   "type": "tap",
+   "keys": [
+    "P"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 70.5,
+   "type": "tap",
+   "keys": [
+    "O"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 72.0,
+   "type": "tap",
+   "keys": [
+    "I"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 73.5,
+   "type": "tap",
+   "keys": [
+    "O"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 76.0,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 76.5,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 77.0,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 77.5,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 78.0,
+   "type": "tap",
+   "keys": [
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 78.5,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 79.0,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 79.5,
+   "type": "tap",
+   "keys": [
+    "H"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 80,
+   "type": "tap",
+   "keys": [
+    "Q",
+    "P"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 82,
+   "type": "tap",
+   "keys": [
+    "Z",
+    "Slash"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 84,
+   "type": "tap",
+   "keys": [
+    "Q",
+    "P",
+    "Z",
+    "Slash"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 88.0,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 88.5,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 89.0,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 89.5,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 90.0,
+   "type": "tap",
+   "keys": [
+    "S"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 90.5,
+   "type": "tap",
+   "keys": [
+    "D"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 91.0,
+   "type": "tap",
+   "keys": [
+    "F"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 91.5,
+   "type": "tap",
+   "keys": [
+    "G"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 92,
+   "type": "hold",
+   "keys": [
+    "A",
+    "S"
+   ],
+   "length": 7
+  },
+  {
+   "beat": 92.5,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 93.0,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 93.5,
+   "type": "tap",
+   "keys": [
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 94.0,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 94.5,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 95.0,
+   "type": "tap",
+   "keys": [
+    "L"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 95.5,
+   "type": "tap",
+   "keys": [
+    "K"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 96.0,
+   "type": "tap",
+   "keys": [
+    "J"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 96.5,
+   "type": "tap",
+   "keys": [
+    "U"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 97.0,
+   "type": "tap",
+   "keys": [
+    "I"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 97.5,
+   "type": "tap",
+   "keys": [
+    "O"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 98.0,
+   "type": "tap",
+   "keys": [
+    "P"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 100,
+   "type": "tap",
+   "keys": [
+    "W",
+    "O"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 101,
+   "type": "tap",
+   "keys": [
+    "X",
+    "Period"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 102,
+   "type": "tap",
+   "keys": [
+    "W",
+    "O",
+    "X",
+    "Period"
+   ],
+   "length": 0
+  },
+  {
+   "beat": 104,
+   "type": "hold",
+   "keys": [
+    "Q",
+    "P",
+    "Z",
+    "Slash"
+   ],
+   "length": 3
+  }
+ ]
+}
