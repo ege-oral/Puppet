@@ -385,7 +385,8 @@ namespace Puppet.Prototype
 
         void Build()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = Resources.Load<Font>("Fonts/PirataOne-Regular"); // game font (Assets/_Game/Resources/Fonts)
+            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             circle = MakeCircle(64);
             bandSprite = MakeBand(8, 64);
             glowSprite = MakeGlow(128);

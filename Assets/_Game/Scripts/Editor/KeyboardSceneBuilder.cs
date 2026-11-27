@@ -65,7 +65,7 @@ namespace PuppetGame.EditorTools
             const float panelX = -560f;
             NewText("Instruction", canvas.transform, font, 40, "COMMAND THE PUPPET", new Vector2(panelX, 330f), Cream);
             var word = NewText("Word", canvas.transform, font, 120, "WAVE", new Vector2(panelX, 225f), Cream);
-            word.fontStyle = FontStyles.Bold;
+            word.fontStyle = FontStyles.Normal; // Pirata One has no bold cut
             word.richText = true;
             var timerFill = BuildTimerBar(canvas.transform, new Vector2(panelX, 130f), new Vector2(520f, 22f), out var timerFillImage, out var timerBar);
             var feedback = NewText("Feedback", canvas.transform, font, 44, "", new Vector2(panelX, 50f), Cream);

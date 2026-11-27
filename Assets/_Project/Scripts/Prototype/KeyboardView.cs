@@ -193,7 +193,8 @@ namespace Puppet.Prototype
 
         void Build()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = Resources.Load<Font>("Fonts/PirataOne-Regular"); // game font (Assets/_Game/Resources/Fonts)
+            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             var canvasGo = new GameObject("KeyboardUI", typeof(Canvas), typeof(CanvasScaler));
             canvasGo.transform.SetParent(transform, false);
