@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/V1_Balloon.unity
+    guid: 7c6bf38921192e94cbdcc62b53e3fd2c
+  - enabled: 1
     path: Assets/_Project/Scenes/Prototype.unity
     guid: 216b16380910c374aa2b21aec80a9105
   m_configObjects:

@@ -1,53 +1,85 @@
 using System.Collections.Generic;
+using PuppetGame;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Puppet.Prototype
 {
     /// <summary>
-    /// UI for Version 1. The live balloon sits in the middle of the screen; grabbed
-    /// (held) letters slide left like a typewriter carriage.
+    /// Version 1 (balloons) skinned with the team's typewriter UI.
+    /// The live balloon is a cream key cap that inflates where the word sits; once grabbed
+    /// it turns into the red "pressed" cap and slides left like a typewriter carriage.
+    /// The VirtualKeyboard below mirrors the physical keys (red = held).
     /// </summary>
     public class BalloonView : MonoBehaviour
     {
         public BalloonGame game;
+        public VirtualKeyboard keyboard;
+        [Tooltip("The Canvas (1920x1080 reference) to build the HUD under.")]
+        public RectTransform canvasRoot;
+        [Tooltip("Same key-cap art as the VirtualKeyboard (normal = cream, pressed = red).")]
+        public List<VirtualKeyboard.KeySprites> capSprites = new();
 
-        [Header("Layout (reference 1920x1080)")]
-        public Vector2 rowCenter = new(-120f, 120f);
-        public float spacing = 210f;
-        public float balloonSize = 190f;
+        [Header("Layout (1920x1080 reference)")]
+        public Vector2 rowCenter = new(0f, 235f);
+        public float spacing = 200f;
+        public float capWidth = 190f;
 
-        static readonly Color FreshColor = new(0.95f, 0.85f, 0.55f);
-        static readonly Color DangerColor = new(1f, 0.25f, 0.2f);
+        static readonly Color Cream = new(0.97f, 0.9f, 0.78f);
+        static readonly Color Red = new(0.88f, 0.27f, 0.17f);
+        static readonly Color DangerTint = new(1f, 0.62f, 0.5f);
+        const float ArtAspect = 197f / 224f;
 
         class Slot
         {
             public RectTransform root;
-            public Image body, rope;
-            public Text label;
+            public Image cap, rope;
             public CanvasGroup group;
             public BalloonState shown = BalloonState.Hidden;
             public float animTime;
             public Vector2 pos;
-            public bool placed;
-            public bool done;
+            public bool placed, done;
         }
 
         readonly List<Slot> slots = new();
+        readonly Dictionary<Key, VirtualKeyboard.KeySprites> spriteMap = new();
+        readonly List<Image> dots = new();
         Font font;
         Sprite circle;
         RectTransform rowRoot;
-        Text headerText, messageText, statsText, popText;
+        Text headerText, feedbackText, statsText;
         Image beatDot;
-        readonly List<Image> dots = new();
-        float popTextAlpha;
+        float feedbackFlash;
 
-        void Awake() => Build();
+        void Awake()
+        {
+            foreach (var s in capSprites) spriteMap[s.key] = s;
+            Build();
+        }
 
-        void OnEnable() { if (game != null) game.BalloonPopped += OnPopped; }
-        void OnDisable() { if (game != null) game.BalloonPopped -= OnPopped; }
+        void OnEnable()
+        {
+            if (game == null) return;
+            game.BalloonPopped += OnPopped;
+            game.BalloonSpawned += OnSpawned;
+        }
 
-        void OnPopped(Balloon b) => popTextAlpha = 1f;
+        void OnDisable()
+        {
+            if (game == null) return;
+            game.BalloonPopped -= OnPopped;
+            game.BalloonSpawned -= OnSpawned;
+        }
+
+        void OnPopped(Balloon b)
+        {
+            feedbackFlash = 1f;
+            keyboard?.GetView(b.key)?.Shake();
+        }
+
+        // Wiggle the matching key on the keyboard so the player can find it.
+        void OnSpawned(Balloon b) => keyboard?.GetView(b.key)?.Shake(0.6f);
 
         void Update()
         {
@@ -64,8 +96,10 @@ namespace Puppet.Prototype
             for (int i = 0; i < slots.Count; i++)
             {
                 var s = slots[i];
-                var state = i < balloons.Count ? balloons[i].state : BalloonState.Hidden;
-                // Keep the animation of a balloon that just disappeared playing out.
+                var b = i < balloons.Count ? balloons[i] : null;
+                var state = b != null ? b.state : BalloonState.Hidden;
+
+                // Let a pop / fly-away finish even after the logic has reset the balloon.
                 if (state == BalloonState.Hidden && !s.done &&
                     (s.shown == BalloonState.Popped || s.shown == BalloonState.Released))
                     state = s.shown;
@@ -83,51 +117,44 @@ namespace Puppet.Prototype
                 s.root.gameObject.SetActive(visible);
                 if (!visible) continue;
 
-                var b = i < balloons.Count ? balloons[i] : null;
-                if (b != null) s.label.text = KeyLayout.Label(b.key);
+                bool pressedArt = state == BalloonState.Held || state == BalloonState.Released;
+                if (b != null) SetArt(s, b.key, pressedArt);
 
                 Vector2 target = new((i - layoutIndex) * spacing, 0f);
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 
                 float scale = 1f, alpha = 1f, rot = 0f;
-                Color color = FreshColor;
+                Color tint = Color.white;
                 Vector2 offset = Vector2.zero;
 
                 switch (state)
                 {
                     case BalloonState.Inflating:
                     {
-                        float p = b != null ? b.Progress(beat) : 0f;
-                        scale = Mathf.Lerp(0.35f, 1.2f, p) * (1f + beatPulse * 0.06f);
-                        color = Color.Lerp(FreshColor, DangerColor, p * p);
-                        rot = Mathf.Sin(Time.time * (8f + 20f * p)) * 10f * p;
-                        s.label.color = new Color(0.15f, 0.1f, 0.1f);
+                        float p = b.Progress(beat);
+                        scale = Mathf.Lerp(0.35f, 1.25f, p) * (1f + beatPulse * 0.06f);
+                        tint = Color.Lerp(Color.white, DangerTint, p * p);
+                        rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
                         break;
                     }
                     case BalloonState.Held:
-                    {
-                        KeyLayout.TryGetLimb(b.key, out var limb);
-                        color = KeyLayout.LimbColor(limb);
-                        scale = 0.85f + Mathf.Sin(Time.time * 6f + i) * 0.03f + beatPulse * 0.05f;
-                        s.label.color = Color.white;
+                        scale = 0.9f + Mathf.Sin(Time.time * 6f + i) * 0.025f + beatPulse * 0.05f;
+                        rot = Mathf.Sin(Time.time * 2f + i) * 2f;
                         break;
-                    }
                     case BalloonState.Popped:
                     {
                         float t = s.animTime / 0.25f;
                         scale = Mathf.Lerp(1.2f, 1.9f, t);
                         alpha = 1f - t;
-                        color = DangerColor;
+                        tint = Red;
                         if (t >= 1f) s.done = true;
                         break;
                     }
                     case BalloonState.Released:
                     {
                         float t = s.animTime / 0.8f;
-                        KeyLayout.TryGetLimb(b != null ? b.key : default, out var limb);
-                        color = KeyLayout.LimbColor(limb);
-                        scale = 0.85f;
+                        scale = 0.9f;
                         offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 700f);
                         alpha = 1f - t;
                         if (t >= 1f) s.done = true;
@@ -138,11 +165,18 @@ namespace Puppet.Prototype
                 s.root.anchoredPosition = s.pos + offset;
                 s.root.localScale = Vector3.one * scale;
                 s.root.localRotation = Quaternion.Euler(0, 0, rot);
-                s.body.color = color;
+                s.cap.color = tint;
                 s.group.alpha = alpha;
             }
 
             UpdateHud(balloons, beat, beatPulse);
+        }
+
+        void SetArt(Slot s, Key key, bool pressed)
+        {
+            if (!spriteMap.TryGetValue(key, out var art)) return;
+            var sprite = pressed && art.pressed != null ? art.pressed : art.normal;
+            if (s.cap.sprite != sprite) s.cap.sprite = sprite;
         }
 
         void UpdateHud(IReadOnlyList<Balloon> balloons, double beat, float beatPulse)
@@ -150,45 +184,45 @@ namespace Puppet.Prototype
             var phase = game.CurrentPhase;
 
             headerText.text = phase == BalloonGame.Phase.Idle
-                ? "VERSION 1 · BALLOONS"
-                : $"SEQUENCE {game.SequenceNumber}   ·   ATTEMPT {game.Attempt}/{game.MaxAttempts}";
+                ? "GRAB THE STRINGS"
+                : $"SEQUENCE {game.SequenceNumber}  ·  ATTEMPT {game.Attempt}/{game.MaxAttempts}";
 
             statsText.text = $"DONE {game.Completed}\nSKIPPED {game.Abandoned}";
 
-            int until = Mathf.CeilToInt((float)(game.NextStartBeat - beat));
-            messageText.text = phase switch
+            int until = Mathf.Max(0, Mathf.CeilToInt((float)(game.NextStartBeat - beat)));
+            feedbackText.text = phase switch
             {
                 BalloonGame.Phase.Idle =>
-                    "Press the letter before its balloon pops — and KEEP HOLDING it.\n" +
-                    "Hold the whole sequence to cut free.\n\nPress SPACE to start",
-                BalloonGame.Phase.Waiting => until > 0 ? $"{until}" : "",
-                BalloonGame.Phase.Success => "RELEASE ALL KEYS",
+                    "Press each letter before it pops, and keep holding it.\nPress SPACE to start",
+                BalloonGame.Phase.Waiting => until > 0 ? until.ToString() : "",
+                BalloonGame.Phase.Success => "Bravo! Release all keys",
                 BalloonGame.Phase.Failed => game.Attempt == 1
-                    ? $"New sequence in {Mathf.Max(until, 0)}"
-                    : $"Retry {game.Attempt}/{game.MaxAttempts} in {Mathf.Max(until, 0)}",
+                    ? $"Pop! New sequence in {until}"
+                    : $"Pop! Retry {game.Attempt}/{game.MaxAttempts} in {until}",
                 _ => "",
             };
 
-            popTextAlpha = Mathf.MoveTowards(popTextAlpha, 0f, Time.deltaTime * 2f);
-            popText.color = new Color(1f, 0.3f, 0.25f, popTextAlpha);
-            popText.rectTransform.localScale = Vector3.one * (1f + (1f - popTextAlpha) * 0.4f);
+            feedbackFlash = Mathf.MoveTowards(feedbackFlash, 0f, Time.deltaTime * 2f);
+            feedbackText.color = Color.Lerp(Cream, Red, feedbackFlash);
+            float shake = feedbackFlash > 0.5f ? Mathf.Sin(Time.time * 60f) * 10f * feedbackFlash : 0f;
+            feedbackText.rectTransform.anchoredPosition = new Vector2(shake, 55f);
 
-            // Progress dots
+            // Progress dots under the row.
             while (dots.Count < balloons.Count) dots.Add(NewDot());
             for (int i = 0; i < dots.Count; i++)
             {
-                bool on = i < balloons.Count;
-                dots[i].gameObject.SetActive(on && phase != BalloonGame.Phase.Idle);
+                bool on = i < balloons.Count && phase != BalloonGame.Phase.Idle;
+                dots[i].gameObject.SetActive(on);
                 if (!on) continue;
-                float x = (i - (balloons.Count - 1) * 0.5f) * 40f;
-                dots[i].rectTransform.anchoredPosition = new Vector2(rowCenter.x + x, rowCenter.y - 190f);
+                float x = (i - (balloons.Count - 1) * 0.5f) * 36f;
+                dots[i].rectTransform.anchoredPosition = new Vector2(x, 395f);
                 var st = balloons[i].state;
                 dots[i].color = st == BalloonState.Held || st == BalloonState.Released
-                    ? new Color(1f, 0.85f, 0.3f)
-                    : new Color(1f, 1f, 1f, 0.25f);
+                    ? Red
+                    : new Color(Cream.r, Cream.g, Cream.b, 0.3f);
             }
 
-            beatDot.color = new Color(1f, 1f, 1f, 0.15f + beatPulse * 0.85f);
+            beatDot.color = new Color(Cream.r, Cream.g, Cream.b, 0.15f + beatPulse * 0.85f);
             beatDot.rectTransform.localScale = Vector3.one * (1f + beatPulse * 0.4f);
         }
 
@@ -197,73 +231,48 @@ namespace Puppet.Prototype
         void Build()
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            circle = MakeCircle(128);
+            circle = MakeCircle(64);
+            var root = canvasRoot != null ? canvasRoot : (RectTransform)transform;
 
-            var canvasGo = new GameObject("BalloonUI", typeof(Canvas), typeof(CanvasScaler));
-            canvasGo.transform.SetParent(transform, false);
-            var canvas = canvasGo.GetComponent<Canvas>();
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                canvas.worldCamera = cam;
-                canvas.planeDistance = 1f;
-            }
-            else canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-            var root = (RectTransform)canvasGo.transform;
+            headerText = Txt("Instruction", root, 44, new Vector2(0f, 455f));
 
-            rowRoot = Rect("Row", root);
-            rowRoot.anchorMin = rowRoot.anchorMax = new Vector2(0.5f, 0.5f);
-            rowRoot.sizeDelta = Vector2.zero;
+            rowRoot = NewRect("BalloonRow", root);
             rowRoot.anchoredPosition = rowCenter;
+            rowRoot.sizeDelta = Vector2.zero;
 
-            headerText = Txt("Header", root, 34, TextAnchor.UpperCenter);
-            Place(headerText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -40), new Vector2(1200, 60));
+            feedbackText = Txt("Feedback", root, 44, new Vector2(0f, 95f));
 
-            statsText = Txt("Stats", root, 28, TextAnchor.UpperLeft);
-            Place(statsText.rectTransform, new Vector2(0f, 1f), new Vector2(40, -40), new Vector2(400, 120), new Vector2(0, 1));
+            statsText = Txt("Stats", root, 28, new Vector2(40f, -40f));
+            var srt = statsText.rectTransform;
+            srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(0f, 1f);
+            srt.sizeDelta = new Vector2(400f, 100f);
+            statsText.alignment = TextAnchor.UpperLeft;
 
-            messageText = Txt("Message", root, 42, TextAnchor.MiddleCenter);
-            Place(messageText.rectTransform, new Vector2(0.5f, 0f), new Vector2(rowCenter.x - 150f, 170), new Vector2(1400, 260));
-            messageText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3, -3);
-
-            popText = Txt("Pop", root, 90, TextAnchor.MiddleCenter);
-            popText.text = "POP!";
-            popText.fontStyle = FontStyle.Bold;
-            Place(popText.rectTransform, new Vector2(0.5f, 0.5f), rowCenter + new Vector2(0, 190), new Vector2(500, 140));
-
-            beatDot = Img("BeatDot", root, Color.white);
+            beatDot = NewImage("BeatDot", root, Cream);
             beatDot.sprite = circle;
-            Place(beatDot.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -110), new Vector2(26, 26));
+            beatDot.rectTransform.anchoredPosition = new Vector2(0f, 360f);
+            beatDot.rectTransform.sizeDelta = new Vector2(20f, 20f);
         }
 
         Slot NewSlot()
         {
             var s = new Slot();
-            s.root = Rect("Balloon", rowRoot);
-            s.root.sizeDelta = new Vector2(balloonSize, balloonSize);
+            s.root = NewRect("Balloon", rowRoot);
+            s.root.sizeDelta = new Vector2(capWidth, capWidth * ArtAspect);
             s.group = s.root.gameObject.AddComponent<CanvasGroup>();
+            s.group.blocksRaycasts = false;
 
-            s.rope = Img("Rope", s.root, new Color(1f, 1f, 1f, 0.7f));
-            Place(s.rope.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -balloonSize * 0.5f - 45f), new Vector2(3, 90));
+            // The puppet string the balloon hangs from.
+            s.rope = NewImage("String", s.root, new Color(Cream.r, Cream.g, Cream.b, 0.6f));
+            s.rope.rectTransform.anchoredPosition = new Vector2(0f, -capWidth * ArtAspect * 0.5f - 20f);
+            s.rope.rectTransform.sizeDelta = new Vector2(3f, 40f);
 
-            s.body = Img("Body", s.root, FreshColor);
-            s.body.sprite = circle;
-            var brt = s.body.rectTransform;
-            brt.anchorMin = Vector2.zero;
-            brt.anchorMax = Vector2.one;
-            brt.offsetMin = brt.offsetMax = Vector2.zero;
-
-            s.label = Txt("Letter", s.root, 96, TextAnchor.MiddleCenter);
-            s.label.fontStyle = FontStyle.Bold;
-            var lrt = s.label.rectTransform;
-            lrt.anchorMin = Vector2.zero;
-            lrt.anchorMax = Vector2.one;
-            lrt.offsetMin = lrt.offsetMax = Vector2.zero;
+            s.cap = NewImage("Cap", s.root, Color.white);
+            s.cap.preserveAspect = true;
+            var crt = s.cap.rectTransform;
+            crt.anchorMin = Vector2.zero;
+            crt.anchorMax = Vector2.one;
+            crt.offsetMin = crt.offsetMax = Vector2.zero;
 
             s.root.gameObject.SetActive(false);
             return s;
@@ -271,12 +280,40 @@ namespace Puppet.Prototype
 
         Image NewDot()
         {
-            var d = Img("Dot", rowRoot.parent, Color.white);
+            var d = NewImage("Dot", rowRoot.parent, Cream);
             d.sprite = circle;
-            var rt = d.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(22, 22);
+            d.rectTransform.sizeDelta = new Vector2(18f, 18f);
             return d;
+        }
+
+        static RectTransform NewRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        static Image NewImage(string name, Transform parent, Color color)
+        {
+            var img = NewRect(name, parent).gameObject.AddComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        Text Txt(string name, Transform parent, int size, Vector2 pos)
+        {
+            var t = NewRect(name, parent).gameObject.AddComponent<Text>();
+            t.rectTransform.sizeDelta = new Vector2(1600f, size * 1.4f);
+            t.rectTransform.anchoredPosition = pos;
+            t.font = font;
+            t.fontSize = size;
+            t.color = Cream;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            return t;
         }
 
         static Sprite MakeCircle(int size)
@@ -288,52 +325,12 @@ namespace Puppet.Prototype
             for (int x = 0; x < size; x++)
             {
                 float dx = x + 0.5f - r, dy = y + 0.5f - r;
-                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                byte a = (byte)(Mathf.Clamp01(r - d) * 255f);
-                // Soft highlight towards the top-left so it reads as a balloon.
-                float shade = Mathf.Clamp01(1f - Mathf.Sqrt((dx + r * 0.35f) * (dx + r * 0.35f) + (dy - r * 0.35f) * (dy - r * 0.35f)) / (r * 0.5f));
-                byte v = (byte)(215 + shade * 40f);
-                px[y * size + x] = new Color32(v, v, v, a);
+                byte a = (byte)(Mathf.Clamp01(r - Mathf.Sqrt(dx * dx + dy * dy)) * 255f);
+                px[y * size + x] = new Color32(255, 255, 255, a);
             }
             tex.SetPixels32(px);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-        }
-
-        static RectTransform Rect(string name, Transform parent)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            return (RectTransform)go.transform;
-        }
-
-        static Image Img(string name, Transform parent, Color color)
-        {
-            var img = Rect(name, parent).gameObject.AddComponent<Image>();
-            img.color = color;
-            img.raycastTarget = false;
-            return img;
-        }
-
-        Text Txt(string name, Transform parent, int size, TextAnchor align)
-        {
-            var t = Rect(name, parent).gameObject.AddComponent<Text>();
-            t.font = font;
-            t.fontSize = size;
-            t.alignment = align;
-            t.color = Color.white;
-            t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            t.verticalOverflow = VerticalWrapMode.Overflow;
-            return t;
-        }
-
-        static void Place(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size, Vector2? pivot = null)
-        {
-            rt.anchorMin = rt.anchorMax = anchor;
-            rt.pivot = pivot ?? new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
         }
     }
 }

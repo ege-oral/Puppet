@@ -56,6 +56,7 @@ namespace Puppet.Prototype
 
         public event Action<Balloon> BalloonPopped;
         public event Action<Balloon> BalloonGrabbed;
+        public event Action<Balloon> BalloonSpawned;
 
         public Phase CurrentPhase { get; private set; } = Phase.Idle;
         public IReadOnlyList<Balloon> Balloons => balloons;
@@ -76,9 +77,12 @@ namespace Puppet.Prototype
 
         void Awake()
         {
-            for (int r = 0; r < KeyLayout.Rows.Length; r++)
-            for (int c = 0; c < KeyLayout.Rows[r].Length; c++)
-                keyX[KeyLayout.Rows[r][c]] = c + KeyLayout.RowStagger[r];
+            // Letters only, positioned like the on-screen typewriter keyboard (PuppetGame.KeyboardLayout).
+            keyX.Clear();
+            var rows = PuppetGame.KeyboardLayout.Rows;
+            for (int r = 0; r < rows.Length; r++)
+            for (int c = 0; c < rows[r].Length; c++)
+                keyX[rows[r][c]] = c + PuppetGame.KeyboardLayout.RowOffsets[r];
 
             grabClip = ProceduralAudio.Blip(660f, 0.35f, 0.08f);
             spawnClip = ProceduralAudio.Blip(440f, 0.12f, 0.05f);
@@ -213,6 +217,7 @@ namespace Puppet.Prototype
             {
                 cur.state = BalloonState.Inflating;
                 sfx.PlayOneShot(spawnClip);
+                BalloonSpawned?.Invoke(cur);
             }
 
             if (cur.state != BalloonState.Inflating) return;
@@ -279,7 +284,9 @@ namespace Puppet.Prototype
         {
             var all = new List<Key>(keyX.Keys);
             var result = new List<Key>();
-            const float mid = 4.875f;
+            float minX = float.MaxValue, maxX = float.MinValue;
+            foreach (var x in keyX.Values) { minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); }
+            float mid = (minX + maxX) * 0.5f;
 
             var first = all[UnityEngine.Random.Range(0, all.Count)];
             result.Add(first);
