@@ -33,10 +33,19 @@ namespace Puppet.Prototype
         static readonly Color CursedTint = new(0.42f, 0.32f, 0.48f);
         const float ArtAspect = 197f / 224f;
 
+        [Header("Success shine")]
+        [Tooltip("Seconds for the light band to sweep one cap. Plays once per completed sequence.")]
+        public float shineDuration = 0.5f;
+        [Tooltip("Delay between neighbouring caps (left to right wave).")]
+        public float shineStagger = 0.08f;
+        [Tooltip("Max tilt in degrees (top leans back, then forward).")]
+        public float shineTilt = 35f;
+
         class Slot
         {
             public RectTransform root;
-            public Image cap, rope;
+            public Image cap, rope, glow, face, band;
+            public UIPerspectiveTilt capTilt, faceTilt;
             public Text tag;
             public CanvasGroup group;
             public BalloonState shown = BalloonState.Hidden;
@@ -55,6 +64,9 @@ namespace Puppet.Prototype
         Image beatDot, meterFill;
         float feedbackFlash, snapTime = -1f;
         int snappedStage;
+        Sprite bandSprite, glowSprite;
+        float shineStart = -1f;
+        BalloonGame.Phase lastPhase;
 
         void Awake()
         {
@@ -114,6 +126,15 @@ namespace Puppet.Prototype
 
             while (slots.Count < balloons.Count) slots.Add(NewSlot());
 
+            // Sequence complete -> start the shine.
+            var phaseNow = game.CurrentPhase;
+            bool completed = phaseNow is BalloonGame.Phase.Success or BalloonGame.Phase.Snap;
+            if (completed && lastPhase is not (BalloonGame.Phase.Success or BalloonGame.Phase.Snap))
+                shineStart = Time.time;
+            if (!completed) shineStart = -1f;
+            lastPhase = phaseNow;
+            int heldOrder = 0;
+
             for (int i = 0; i < slots.Count; i++)
             {
                 var s = slots[i];
@@ -146,7 +167,7 @@ namespace Puppet.Prototype
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 
-                float scale = 1f, alpha = 1f, rot = 0f;
+                float scale = 1f, alpha = 1f, rot = 0f, tilt = 0f, shine = 0f, sweep = 0f;
                 Color tint = Color.white;
                 Vector2 offset = Vector2.zero;
                 string tag = "";
@@ -182,6 +203,27 @@ namespace Puppet.Prototype
                     case BalloonState.Held:
                         scale = 0.9f + Mathf.Sin(Time.time * 6f + i) * 0.025f + beatPulse * 0.05f;
                         rot = Mathf.Sin(Time.time * 2f + i) * 2f;
+                        if (shineStart >= 0f)
+                        {
+                            // Left-to-right wave, plays once.
+                            float local = Time.time - shineStart - heldOrder * shineStagger;
+                            if (local >= 0f)
+                            {
+                                float u = local / shineDuration;
+                                if (u <= 1f)
+                                {
+                                    float e = u * u * (3f - 2f * u);         // smoothstep
+                                    sweep = e;                               // light band: top -> bottom
+                                    shine = Mathf.Sin(u * Mathf.PI);         // 0 -> 1 -> 0
+                                    tilt = Mathf.Lerp(-shineTilt, shineTilt, e) * shine; // top leans back, then forward
+                                    scale += shine * 0.08f;
+                                    rot = 0f;
+                                }
+                            }
+                            // Faces stay a little lit between sweeps.
+                            shine = Mathf.Max(shine, 0.4f);
+                        }
+                        heldOrder++;
                         break;
                     case BalloonState.Popped:
                     {
@@ -203,9 +245,9 @@ namespace Puppet.Prototype
                     }
                     case BalloonState.Released:
                     {
-                        float t = s.animTime / 0.8f;
+                        float t = s.animTime / 0.45f;
                         scale = 0.9f;
-                        offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 700f);
+                        offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 600f);
                         alpha = 1f - t;
                         if (t >= 1f) s.done = true;
                         break;
@@ -214,8 +256,18 @@ namespace Puppet.Prototype
 
                 s.root.anchoredPosition = s.pos + offset;
                 s.root.localScale = Vector3.one * scale;
-                s.root.localRotation = Quaternion.Euler(0, 0, rot);
+                s.root.localRotation = Quaternion.Euler(tilt, 0, rot);
+                s.capTilt.Tilt = tilt;
+                s.faceTilt.Tilt = tilt;
                 s.cap.color = tint;
+
+                // Lit-up face + glossy band (masked to the cap shape) + warm glow behind.
+                float capH = capWidth * ArtAspect;
+                s.face.color = new Color(1f, 0.9f, 0.7f, 0.1f * shine);
+                s.band.color = new Color(1f, 1f, 1f, 0.85f * Mathf.Sin(sweep * Mathf.PI));
+                s.band.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(capH * 0.8f, -capH * 0.8f, sweep));
+                s.glow.color = new Color(1f, 0.72f, 0.4f, 0.55f * shine);
+                s.glow.rectTransform.localScale = Vector3.one * (1f + 0.15f * shine);
                 s.group.alpha = alpha;
                 s.tag.text = tag;
                 s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f) : Red;
@@ -253,13 +305,14 @@ namespace Puppet.Prototype
                 BalloonGame.Phase.Idle =>
                     "Press each letter before it pops, and keep holding it.\n" +
                     "Never press the dark ones.  Press SPACE to start",
-                BalloonGame.Phase.Waiting => until > 0 ? until.ToString() : "",
+                // Countdown only for real pauses (game start), not the quick hand-off between sequences.
+                BalloonGame.Phase.Waiting => until >= 2 ? until.ToString() : "",
                 BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Swap =>
                     $"Swap! Move your finger to {KeyboardLayout.ToChar(step.swapTo)}",
                 BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Resist =>
                     "Don't press it. Resist!",
-                BalloonGame.Phase.Success => "Bravo! Release all keys",
-                BalloonGame.Phase.Snap => $"The {Title(game.stages[snappedStage].name)} string snapped! Release all keys",
+                BalloonGame.Phase.Success => "Bravo!",
+                BalloonGame.Phase.Snap => $"The {Title(game.stages[snappedStage].name)} string snapped!",
                 BalloonGame.Phase.Failed => game.Attempt == 1
                     ? $"{game.FailReason} New sequence in {until}"
                     : $"{game.FailReason} Retry {game.Attempt}/{game.MaxAttempts} in {until}",
@@ -334,6 +387,8 @@ namespace Puppet.Prototype
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             circle = MakeCircle(64);
+            bandSprite = MakeBand(8, 64);
+            glowSprite = MakeGlow(128);
             var root = canvasRoot != null ? canvasRoot : (RectTransform)transform;
 
             headerText = Txt("Instruction", root, 44, new Vector2(0f, 455f));
@@ -397,12 +452,34 @@ namespace Puppet.Prototype
             s.rope.rectTransform.anchoredPosition = new Vector2(0f, -capWidth * ArtAspect * 0.5f - 20f);
             s.rope.rectTransform.sizeDelta = new Vector2(3f, 40f);
 
+            float capH = capWidth * ArtAspect;
+
+            // Warm glow behind the cap (only visible while shining).
+            s.glow = NewImage("Glow", s.root, Color.clear);
+            s.glow.sprite = glowSprite;
+            s.glow.rectTransform.sizeDelta = new Vector2(capWidth * 1.7f, capH * 1.9f);
+
             s.cap = NewImage("Cap", s.root, Color.white);
             s.cap.preserveAspect = true;
             var crt = s.cap.rectTransform;
             crt.anchorMin = Vector2.zero;
             crt.anchorMax = Vector2.one;
             crt.offsetMin = crt.offsetMax = Vector2.zero;
+            // The cap's own shape masks the shine layers.
+            s.cap.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            s.capTilt = s.cap.gameObject.AddComponent<UIPerspectiveTilt>();
+
+            s.face = NewImage("LitFace", crt, Color.clear);
+            var frt = s.face.rectTransform;
+            frt.anchorMin = Vector2.zero;
+            frt.anchorMax = Vector2.one;
+            frt.offsetMin = frt.offsetMax = Vector2.zero;
+            s.faceTilt = s.face.gameObject.AddComponent<UIPerspectiveTilt>();
+
+            s.band = NewImage("ShineBand", crt, Color.clear);
+            s.band.sprite = bandSprite;
+            s.band.rectTransform.sizeDelta = new Vector2(capWidth * 1.8f, capH * 0.45f);
+            s.band.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -12f);
 
             s.tag = Txt("Tag", s.root, 30, new Vector2(0f, capWidth * ArtAspect * 0.5f + 24f));
             s.tag.fontStyle = FontStyle.Bold;
@@ -448,6 +525,40 @@ namespace Puppet.Prototype
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             return t;
+        }
+
+        /// <summary>Horizontal light band: transparent -> white -> transparent, top to bottom.</summary>
+        static Sprite MakeBand(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = 1f - Mathf.Abs((y + 0.5f) / h * 2f - 1f);
+                byte a = (byte)(Mathf.Pow(v, 1.6f) * 255f);
+                for (int x = 0; x < w; x++) px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>Soft radial glow.</summary>
+        static Sprite MakeGlow(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            float r = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f - r) / r, dy = (y + 0.5f - r) / r;
+                float d = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(d * d * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
         static Sprite MakeCircle(int size)
