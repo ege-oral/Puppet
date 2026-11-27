@@ -1,130 +1,129 @@
 using System;
 using System.Text;
+using DG.Tweening;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 
 namespace PuppetGame
 {
     /// <summary>
-    /// Shows a word (e.g. "EGE") and the player types it on the keyboard.
-    /// Typed letters turn red in the UI; a wrong key shakes.
+    /// Typing core: shows one word and checks the player's letters against it.
+    /// Typed letters turn red; a wrong key shakes. The game loop (<see cref="ShowGame"/>) decides which word.
     /// </summary>
     public class WordChallenge : MonoBehaviour
     {
         [SerializeField] VirtualKeyboard keyboard;
-        [SerializeField] Text wordText;
-        [SerializeField] Text feedbackText;
+        [SerializeField] TMP_Text wordText;
 
-        [Header("Words")]
-        [SerializeField] string[] words = { "EGE", "PUPPET", "STRING", "CONTROL", "DANCE" };
-        [SerializeField] bool shuffle;
-        [SerializeField] float nextWordDelay = 0.9f;
         [Tooltip("If true, a wrong letter sends you back to the start of the word.")]
         [SerializeField] bool resetOnMistake;
 
         [Header("Look")]
         [SerializeField] Color typedColor = new Color(0.88f, 0.27f, 0.17f);
         [SerializeField] Color remainingColor = new Color(0.97f, 0.9f, 0.78f);
-        [SerializeField] string letterSpacing = " ";
+        [Tooltip("Extra space between letters (TextMeshPro em units).")]
+        [SerializeField] float letterSpacing = 20f;
 
-        /// <summary>Fired when a whole word is typed. Arg: the word.</summary>
+        /// <summary>Fired when the whole word is typed. Arg: the word.</summary>
         public event Action<string> WordCompleted;
         /// <summary>Fired for each correct letter. Args: key, index in word.</summary>
         public event Action<Key, int> LetterCorrect;
         /// <summary>Fired on a wrong letter. Args: pressed key, expected key.</summary>
         public event Action<Key, Key> LetterWrong;
 
-        public string CurrentWord => words.Length > 0 ? words[wordIndex] : "";
-        public int Progress => letterIndex;
-        public int Mistakes { get; private set; }
+        public string CurrentWord { get; private set; } = "";
+        public int Progress { get; private set; }
+        public bool Accepting { get; set; }
 
-        int wordIndex = -1, letterIndex;
-        float nextWordAt = -1f, shakeUntil;
-        Vector2 wordTextHome;
+        RectTransform wordRect;
+        Vector2 wordHome;
+
+        void Awake()
+        {
+            if (wordText == null) return;
+            wordRect = wordText.rectTransform;
+            wordHome = wordRect.anchoredPosition;
+            wordText.characterSpacing = letterSpacing;
+        }
 
         void OnEnable() { if (keyboard != null) keyboard.KeyPressed += OnKeyPressed; }
         void OnDisable() { if (keyboard != null) keyboard.KeyPressed -= OnKeyPressed; }
+        void OnDestroy() => wordRect?.DOKill();
 
-        void Start()
+        public void SetWord(string word)
         {
-            if (wordText != null) wordTextHome = wordText.rectTransform.anchoredPosition;
-            NextWord();
-        }
-
-        void Update()
-        {
-            if (nextWordAt > 0f && Time.unscaledTime >= nextWordAt)
-            {
-                nextWordAt = -1f;
-                NextWord();
-            }
-
-            if (wordText != null)
-            {
-                float offset = Time.unscaledTime < shakeUntil ? Mathf.Sin(Time.unscaledTime * 60f) * 10f : 0f;
-                wordText.rectTransform.anchoredPosition = wordTextHome + new Vector2(offset, 0f);
-            }
-        }
-
-        public void NextWord()
-        {
-            if (words.Length == 0) return;
-            wordIndex = shuffle ? UnityEngine.Random.Range(0, words.Length) : (wordIndex + 1) % words.Length;
-            letterIndex = 0;
-            SetFeedback("");
+            CurrentWord = (word ?? "").ToUpperInvariant();
+            Progress = 0;
+            Accepting = true;
             Refresh();
+            ResetWordTween();
+            // New command drops in.
+            wordRect.localScale = Vector3.one * 0.6f;
+            wordRect.DOScale(1f, 0.35f).SetEase(Ease.OutBack);
+            wordText.alpha = 0f;
+            wordText.DOFade(1f, 0.2f);
+        }
+
+        public void SetMessage(string message)
+        {
+            CurrentWord = "";
+            Progress = 0;
+            Accepting = false;
+            if (wordText == null) return;
+            wordText.text = message;
+            ResetWordTween();
+            wordRect.localScale = Vector3.one * 1.4f;
+            wordRect.DOScale(1f, 0.5f).SetEase(Ease.OutBounce);
         }
 
         void OnKeyPressed(Key key)
         {
-            if (nextWordAt > 0f || !KeyboardLayout.IsLetter(key)) return;
-            string word = CurrentWord.ToUpperInvariant();
-            if (letterIndex >= word.Length) return;
+            if (!Accepting || !KeyboardLayout.IsLetter(key) || Progress >= CurrentWord.Length) return;
 
-            Key expected = KeyboardLayout.FromChar(word[letterIndex]);
+            Key expected = KeyboardLayout.FromChar(CurrentWord[Progress]);
             if (key == expected)
             {
-                LetterCorrect?.Invoke(key, letterIndex);
-                letterIndex++;
+                LetterCorrect?.Invoke(key, Progress);
+                Progress++;
                 Refresh();
-                if (letterIndex >= word.Length)
+                ResetWordTween();
+                wordRect.DOPunchScale(Vector3.one * 0.08f, 0.15f, 4, 0.5f);
+                if (Progress >= CurrentWord.Length)
                 {
-                    SetFeedback("Bravo!");
+                    Accepting = false;
+                    wordRect.DOPunchScale(Vector3.one * 0.25f, 0.4f, 6, 0.6f);
                     WordCompleted?.Invoke(CurrentWord);
-                    nextWordAt = Time.unscaledTime + nextWordDelay;
                 }
             }
             else
             {
-                Mistakes++;
                 keyboard.GetView(key)?.Shake();
-                shakeUntil = Time.unscaledTime + 0.25f;
-                if (resetOnMistake) letterIndex = 0;
-                SetFeedback("Wrong string!");
-                LetterWrong?.Invoke(key, expected);
+                ResetWordTween();
+                wordRect.DOShakeAnchorPos(0.3f, new Vector2(18f, 0f), 30, 0f, false, true);
+                if (resetOnMistake) Progress = 0;
                 Refresh();
+                LetterWrong?.Invoke(key, expected);
             }
+        }
+
+        void ResetWordTween()
+        {
+            if (wordRect == null) return;
+            wordRect.DOKill();
+            wordRect.anchoredPosition = wordHome;
+            wordRect.localScale = Vector3.one;
         }
 
         void Refresh()
         {
             if (wordText == null) return;
-            string word = CurrentWord.ToUpperInvariant();
             var sb = new StringBuilder();
             string typed = ColorUtility.ToHtmlStringRGB(typedColor);
             string rest = ColorUtility.ToHtmlStringRGB(remainingColor);
-            for (int i = 0; i < word.Length; i++)
-            {
-                if (i > 0) sb.Append(letterSpacing);
-                sb.Append("<color=#").Append(i < letterIndex ? typed : rest).Append('>').Append(word[i]).Append("</color>");
-            }
+            for (int i = 0; i < CurrentWord.Length; i++)
+                sb.Append("<color=#").Append(i < Progress ? typed : rest).Append('>').Append(CurrentWord[i]).Append("</color>");
             wordText.text = sb.ToString();
-        }
-
-        void SetFeedback(string message)
-        {
-            if (feedbackText != null) feedbackText.text = message;
         }
     }
 }

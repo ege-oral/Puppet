@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 using UnityEngine.UI;
 
 namespace PuppetGame
@@ -27,7 +28,7 @@ namespace PuppetGame
         {
             [Tooltip("Extra downward nudge while pressed (the red art is already drawn sunk).")]
             public float extraPressDepth = 3f;
-            public float shakePixels = 10f;
+            public float shakePixels = 12f;
             [Range(0f, 4f)] public float boilDegrees = 0.8f;
             public float boilFps = 8f;
             [Tooltip("Used only if a key has no red sprite.")]
@@ -123,14 +124,13 @@ namespace PuppetGame
             if (sprites == null || sprites.normal == null)
             {
                 // No art: flat placeholder with the letter so the keyboard still works.
-                var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
                 label.rectTransform.SetParent(capRect, false);
                 label.rectTransform.anchorMin = Vector2.zero;
                 label.rectTransform.anchorMax = Vector2.one;
                 label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-                label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 label.fontSize = 48;
-                label.alignment = TextAnchor.MiddleCenter;
+                label.alignment = TextAlignmentOptions.Center;
                 label.color = Color.black;
                 label.raycastTarget = false;
                 label.text = KeyboardLayout.ToChar(key).ToString();
