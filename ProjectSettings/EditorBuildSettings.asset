@@ -12,6 +12,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/Efe's Scene Puppet.unity
     guid: 7c6bf38921192e94cbdcc62b53e3fd2c
   - enabled: 1
+    path: Assets/_Kukla/Kukla.unity
+    guid: ce72fade8f214c5d823b12831bd9786b
+  - enabled: 1
     path: Assets/_Game/Scenes/Keyboard.unity
     guid: ae0f873b8522640f6bec6a2516a39a75
   - enabled: 1
