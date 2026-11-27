@@ -92,9 +92,11 @@ namespace Puppet.PrototypeEditor
 
             // Edmund, standing to the right of the keyboard (world units: 1 = 100 ref px).
             var puppet = new GameObject("Puppet (Edmund)");
-            puppet.transform.SetPositionAndRotation(new Vector3(7.6f, -1.3f, 0f), Quaternion.Euler(0f, -25f, 0f));
+            puppet.transform.SetPositionAndRotation(new Vector3(7.6f, -1.3f, 0f), Quaternion.identity); // flat 2D, faces the camera
             puppet.transform.localScale = Vector3.one * 0.8f;
-            puppet.AddComponent<PuppetRig>().clock = clock;
+            var rig = puppet.AddComponent<PuppetRig>();
+            rig.clock = clock;
+            rig.art = LoadEdmundArt();
 
             cam.gameObject.AddComponent<CameraPunch>().clock = clock;
             cam.gameObject.AddComponent<ScreenShake>();
@@ -121,6 +123,29 @@ namespace Puppet.PrototypeEditor
                 });
             }
             return list;
+        }
+
+        const string EdmundArt = "Assets/_Game/Art/Edmund/";
+
+        /// <summary>Edmund's 2D sprites (Ege's ink style). Starts with the Sad face; all faces go in expressions.</summary>
+        public static PuppetRig.Art LoadEdmundArt()
+        {
+            Sprite S(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(EdmundArt + path + ".png");
+            var faces = AssetDatabase.FindAssets("t:Sprite", new[] { EdmundArt + "Faces" })
+                .Select(g => AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(f => f != null).OrderBy(f => f.name).ToArray();
+            return new PuppetRig.Art
+            {
+                torso = S("Edmund_Torso"),
+                armLeft = S("Edmund_ArmLeft"),
+                armRight = S("Edmund_ArmRight"),
+                legLeft = S("Edmund_LegLeft"),
+                legRight = S("Edmund_LegRight"),
+                controlBar = S("ControlBar"),
+                rope = S("Rope"),
+                face = S("Faces/Face_Sad"),
+                expressions = faces,
+            };
         }
     }
 }

@@ -12,6 +12,40 @@ namespace Puppet.Prototype
     {
         public BeatClock clock;
 
+        /// <summary>2D sprite art for Edmund. Leave the sprites empty to fall back to the primitive placeholder.</summary>
+        [System.Serializable]
+        public class Art
+        {
+            public Sprite torso, armLeft, armRight, legLeft, legRight, controlBar;
+            [Tooltip("Head shown on start (e.g. the Sad face).")]
+            public Sprite face;
+            [Tooltip("All expression heads, for SetFace(). They share the same neck position.")]
+            public Sprite[] expressions;
+            [Tooltip("Seamless vertical rope tile; repeats along each string.")]
+            public Sprite rope;
+            [Tooltip("Rope tile width in world units (story strings, normal strings).")]
+            public float storyRopeWidth = 0.16f, ropeWidth = 0.09f;
+
+            [Header("Scale")]
+            [Tooltip("Body-part pixels per world unit.")]
+            public float bodyPixelsPerUnit = 335f;
+            [Tooltip("Head width in world units.")]
+            public float headWidth = 1.55f;
+            [Tooltip("Control bar width in world units.")]
+            public float barWidth = 3.4f;
+
+            [Header("Joints (normalized in each sprite, x from left, y from top)")]
+            public Vector2 armLeftJoint = new(0.601f, 0.091f);
+            public Vector2 armRightJoint = new(0.393f, 0.091f);
+            public Vector2 legLeftJoint = new(0.554f, 0.064f);
+            public Vector2 legRightJoint = new(0.471f, 0.064f);
+            public Vector2 faceNeck = new(0.52f, 0.952f);
+
+            public bool IsSet => torso != null && armLeft != null && armRight != null && legLeft != null && legRight != null && face != null;
+        }
+
+        public Art art = new();
+
         [Header("Pose")]
         public float armRaiseAngle = 140f;
         public float legRaiseAngle = 60f;
@@ -117,7 +151,8 @@ namespace Puppet.Prototype
             slump = Mathf.MoveTowards(slump, 0f, dt * 2.5f);
 
             body.localPosition = new Vector3(0f, bob + bounce * 0.25f - slump * 0.3f, 0f);
-            head.localRotation = Quaternion.Euler(slump * 30f, 0f, 0f);
+            // Flat sprites tilt on Z; the 3D placeholder nods on X.
+            head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f) : Quaternion.Euler(slump * 30f, 0f, 0f);
 
             float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f;
             barRoot.localRotation = Quaternion.Euler(0f, 0f, tilt);
@@ -131,17 +166,165 @@ namespace Puppet.Prototype
             Stretch(strings[4], anchors[4].position, headTip.position);
         }
 
-        static void Stretch(Transform s, Vector3 a, Vector3 b)
+        void Stretch(Transform s, Vector3 a, Vector3 b)
         {
             Vector3 d = b - a;
             s.position = (a + b) * 0.5f;
             s.rotation = Quaternion.FromToRotation(Vector3.up, d);
-            s.localScale = new Vector3(s.localScale.x, d.magnitude * 0.5f, s.localScale.z);
+            // Sprite strings are a 1-unit square; the 3D cylinder is 2 units tall.
+            if (spriteMode && ropeRenderers != null)
+            {
+                // Tiled rope: uniform scale keeps the twist pattern in proportion; the size sets the length.
+                int i = System.Array.IndexOf(strings, s);
+                var sr = ropeRenderers[i];
+                float scale = s.localScale.x;
+                sr.size = new Vector2(sr.size.x, d.magnitude / Mathf.Max(0.0001f, transform.lossyScale.y * scale));
+                return;
+            }
+            float length = spriteMode ? d.magnitude / Mathf.Max(0.0001f, transform.lossyScale.y) : d.magnitude * 0.5f;
+            s.localScale = new Vector3(s.localScale.x, length, s.localScale.z);
         }
 
         // ---------- Construction ----------
 
+        bool spriteMode;
+        SpriteRenderer[] ropeRenderers;
+        SpriteRenderer headRenderer;
+        Transform headSpriteTransform;
+
         void Build()
+        {
+            if (art != null && art.IsSet) BuildSprites();
+            else BuildPrimitives();
+        }
+
+        /// <summary>Swap Edmund's expression (any sprite from art.expressions).</summary>
+        public void SetFace(Sprite face)
+        {
+            if (!spriteMode || face == null) return;
+            headRenderer.sprite = face;
+            PlaceOnJoint(headSpriteTransform, face, art.faceNeck, face.rect.width / art.headWidth);
+        }
+
+        /// <summary>Swap expression by name, e.g. "Face_Happy" or "Happy".</summary>
+        public void SetFace(string name)
+        {
+            if (art?.expressions == null) return;
+            foreach (var f in art.expressions)
+                if (f != null && (f.name == name || f.name == "Face_" + name)) { SetFace(f); return; }
+        }
+
+        // ---------- 2D sprite Edmund ----------
+
+        // Layout in body space (world units before the puppet's own scale). Matches the primitive rig's joints.
+        const float HipY = 1.5f;
+
+        void BuildSprites()
+        {
+            spriteMode = true;
+            float ppu = art.bodyPixelsPerUnit;
+            body = Empty("Body", transform, Vector3.zero);
+
+            // Sorting: legs behind the torso, head behind the collar (hides the neck peg), arms in front.
+            float torsoHeight = art.torso.rect.height / ppu;
+            float torsoTop = HipY + torsoHeight;
+            var torso = Empty("Torso", body, new Vector3(0f, HipY + torsoHeight * 0.5f, 0f));
+            AddSprite(torso, art.torso, 12, Vector2.one * 0.5f, ppu);
+
+            head = Empty("HeadPivot", body, new Vector3(0f, torsoTop - 0.12f, 0f));
+            headSpriteTransform = AddSprite(head, art.face, 11, art.faceNeck, art.face.rect.width / art.headWidth);
+            headRenderer = headSpriteTransform.GetComponent<SpriteRenderer>();
+            headTip = Empty("HeadTip", head, new Vector3(0f, art.headWidth * 0.8f, 0f)); // tucked into the hair
+
+            var limbSprites = new[] { art.armLeft, art.armRight, art.legLeft, art.legRight };
+            var joints = new[] { art.armLeftJoint, art.armRightJoint, art.legLeftJoint, art.legRightJoint };
+            for (int i = 0; i < 4; i++)
+            {
+                var limb = (Limb)i;
+                bool isLeft = limb == Limb.LeftArm || limb == Limb.LeftLeg;
+                bool isArm = limb == Limb.LeftArm || limb == Limb.RightArm;
+                float side = isLeft ? -1f : 1f;
+                var pos = isArm ? new Vector3(0.3f * side, torsoTop - 0.17f, 0f) : new Vector3(0.19f * side, HipY + 0.12f, 0f);
+                pivots[i] = Empty(limb.ToString(), body, pos);
+                AddSprite(pivots[i], limbSprites[i], isArm ? 13 : 10, joints[i], ppu);
+                float length = limbSprites[i].rect.height * (1f - joints[i].y) / ppu;
+                // Arm strings hold the wrists, leg strings hold the knees (like a real marionette).
+                tips[i] = Empty(isArm ? "Hand" : "Knee", pivots[i], new Vector3(0f, isArm ? -length * 0.86f : -length * 0.48f, 0f));
+            }
+
+            barRoot = Empty("ControlBar", transform, new Vector3(0, 6.5f, 0));
+            float barH = 0.94f;
+            if (art.controlBar != null)
+            {
+                AddSprite(barRoot, art.controlBar, 15, Vector2.one * 0.5f, art.controlBar.rect.width / art.barWidth);
+                barH = art.controlBar.rect.height / (art.controlBar.rect.width / art.barWidth);
+            }
+            // Anchors on the bar's hanging rings (measured on the bar art).
+            float W = art.barWidth;
+            anchors[(int)Limb.LeftArm] = Empty("A_LeftArm", barRoot, new Vector3((0.105f - 0.5f) * W, (0.5f - 0.71f) * barH, 0));
+            anchors[(int)Limb.LeftLeg] = Empty("A_LeftLeg", barRoot, new Vector3((0.306f - 0.5f) * W, (0.5f - 0.71f) * barH, 0));
+            anchors[4] = Empty("A_Head", barRoot, new Vector3((0.497f - 0.5f) * W, (0.5f - 0.94f) * barH, 0));
+            anchors[(int)Limb.RightLeg] = Empty("A_RightLeg", barRoot, new Vector3((0.692f - 0.5f) * W, (0.5f - 0.71f) * barH, 0));
+            anchors[(int)Limb.RightArm] = Empty("A_RightArm", barRoot, new Vector3((0.889f - 0.5f) * W, (0.5f - 0.71f) * barH, 0));
+
+            var white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+            if (art.rope != null) ropeRenderers = new SpriteRenderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                int story = System.Array.IndexOf(CutOrder, i);
+                var go = new GameObject("String");
+                go.transform.SetParent(transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = 14;
+                if (art.rope != null)
+                {
+                    // Twisted ink rope, tinted bronze / silver / gold for the story strings.
+                    sr.sprite = art.rope;
+                    sr.drawMode = SpriteDrawMode.Tiled;
+                    sr.tileMode = SpriteTileMode.Continuous;
+                    float natural = art.rope.rect.width / art.rope.pixelsPerUnit;
+                    sr.size = new Vector2(natural, 1f);
+                    float w = story >= 0 ? art.storyRopeWidth : art.ropeWidth;
+                    go.transform.localScale = Vector3.one * (w / natural);
+                    sr.color = story >= 0 ? CutColors[story] : new Color(0.9f, 0.85f, 0.76f);
+                    // Plain knee ropes pass behind Edmund so they don't cross his face; story ropes stay in front.
+                    sr.sortingOrder = story >= 0 ? 14 : 9;
+                    ropeRenderers[i] = sr;
+                }
+                else
+                {
+                    sr.sprite = white;
+                    sr.color = story >= 0 ? CutColors[story] : new Color(0.92f, 0.88f, 0.78f, 0.85f);
+                    float w = story >= 0 ? 0.045f : 0.025f; // story strings are thicker
+                    go.transform.localScale = new Vector3(w, 1f, 1f);
+                }
+                strings[i] = go.transform;
+            }
+        }
+
+        Transform AddSprite(Transform joint, Sprite sprite, int order, Vector2 jointNormalized, float pixelsPerUnit)
+        {
+            var go = new GameObject(sprite.name);
+            go.transform.SetParent(joint, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = order;
+            PlaceOnJoint(go.transform, sprite, jointNormalized, pixelsPerUnit);
+            return go.transform;
+        }
+
+        /// <summary>Scale the sprite to pixelsPerUnit and offset it so its joint pixel sits on the parent's origin.</summary>
+        static void PlaceOnJoint(Transform t, Sprite sprite, Vector2 jointNormalized, float pixelsPerUnit)
+        {
+            t.localScale = Vector3.one * (sprite.pixelsPerUnit / pixelsPerUnit);
+            var size = sprite.rect.size;
+            var jointPx = new Vector2(jointNormalized.x * size.x, (1f - jointNormalized.y) * size.y);
+            t.localPosition = (Vector3)((sprite.pivot - jointPx) / pixelsPerUnit);
+        }
+
+        // ---------- primitive placeholder (Efe's original) ----------
+
+        void BuildPrimitives()
         {
             body = Empty("Body", transform, Vector3.zero);
             Prim(PrimitiveType.Capsule, "Torso", body, new Vector3(0, 2.3f, 0), new Vector3(0.9f, 0.75f, 0.55f), Wood);

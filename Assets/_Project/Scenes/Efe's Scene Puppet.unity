@@ -360,6 +360,9 @@ MonoBehaviour:
   rowCenter: {x: 0, y: 235}
   spacing: 200
   capWidth: 190
+  shineDuration: 0.5
+  shineStagger: 0.08
+  shineTilt: 35
 --- !u!4 &626453821
 Transform:
   m_ObjectHideFlags: 0
@@ -644,6 +647,38 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Puppet.Prototype.PuppetRig
   clock: {fileID: 1218210672}
+  art:
+    torso: {fileID: 21300000, guid: 7a143f524caac4205878725df8e21c41, type: 3}
+    armLeft: {fileID: 21300000, guid: 8baf574389f0147d99000a3cb22f9da5, type: 3}
+    armRight: {fileID: 21300000, guid: f0660acb729864ec09654d5306e265c5, type: 3}
+    legLeft: {fileID: 21300000, guid: c77f306a260e14256a14d2729b6e3cf0, type: 3}
+    legRight: {fileID: 21300000, guid: 86693619e7057431384b4749f4af67e7, type: 3}
+    controlBar: {fileID: 21300000, guid: 9bc6687ba18e94dccaa64a47ff752c7b, type: 3}
+    face: {fileID: 21300000, guid: e58982ef4346b4e119f7d0b1a8618fee, type: 3}
+    expressions:
+    - {fileID: 21300000, guid: f845d8c1585c646d699fc0e8b4206573, type: 3}
+    - {fileID: 21300000, guid: b103b5920803b42e6b85ae9a5bbd2a50, type: 3}
+    - {fileID: 21300000, guid: 97b8db9450071471a89976d6eaf10c43, type: 3}
+    - {fileID: 21300000, guid: 75797f3b3ac94492f9dc32204f8a4abd, type: 3}
+    - {fileID: 21300000, guid: 2c07b307251f64d8aae88c5dfde9f3a2, type: 3}
+    - {fileID: 21300000, guid: 90b5f38d0ca5f41809f145295af5676c, type: 3}
+    - {fileID: 21300000, guid: 6b22f733aa4c6456ab9b4fff3cdaed72, type: 3}
+    - {fileID: 21300000, guid: e58982ef4346b4e119f7d0b1a8618fee, type: 3}
+    - {fileID: 21300000, guid: 5b255279350b74bab841d6dd73fa8d51, type: 3}
+    - {fileID: 21300000, guid: f1e0a973a49204f51984a6639014455e, type: 3}
+    - {fileID: 21300000, guid: 80397b336f2e746b1af74154249d38d1, type: 3}
+    - {fileID: 21300000, guid: 5a473c30372c34caab3edb179d3d53ff, type: 3}
+    rope: {fileID: 21300000, guid: 9c91acea9db614b5ea6fcea641f38eba, type: 3}
+    storyRopeWidth: 0.16
+    ropeWidth: 0.09
+    bodyPixelsPerUnit: 335
+    headWidth: 1.55
+    barWidth: 3.4
+    armLeftJoint: {x: 0.601, y: 0.091}
+    armRightJoint: {x: 0.393, y: 0.091}
+    legLeftJoint: {x: 0.554, y: 0.064}
+    legRightJoint: {x: 0.471, y: 0.064}
+    faceNeck: {x: 0.52, y: 0.952}
   armRaiseAngle: 140
   legRaiseAngle: 60
   response: 14
@@ -655,7 +690,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1019825783}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0.21643962, z: 0, w: 0.976296}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 7.6, y: -1.3, z: 0}
   m_LocalScale: {x: 0.8, y: 0.8, z: 0.8}
   m_ConstrainProportionsScale: 0
@@ -979,13 +1014,54 @@ MonoBehaviour:
   sfx: {fileID: 1045442597}
   music: {fileID: 0}
   bpm: 75
-  beatsPerBalloon: 2
   countInBeats: 4
   pauseBeatsAfterFail: 2
-  startLength: 3
-  maxLength: 4
+  snapPauseBeats: 3
+  successShineBeats: 1
+  maxHeld: 4
   minJump: 3
   retries: 2
+  failPenalty: 0.1
+  stages:
+  - name: BRONZE
+    color: {r: 0.8, g: 0.5, b: 0.25, a: 1}
+    gainPerSuccess: 0.25
+    beatsStart: 2
+    beatsEnd: 1.6
+    lengthStart: 3
+    lengthEnd: 4
+    cursedChanceStart: 0.2
+    cursedChanceEnd: 0.35
+    swapChanceStart: 0
+    swapChanceEnd: 0
+    introduceCursed: 1
+    introduceSwap: 0
+  - name: SILVER
+    color: {r: 0.8, g: 0.83, b: 0.88, a: 1}
+    gainPerSuccess: 0.25
+    beatsStart: 1.7
+    beatsEnd: 1.35
+    lengthStart: 3
+    lengthEnd: 4
+    cursedChanceStart: 0.25
+    cursedChanceEnd: 0.3
+    swapChanceStart: 0.35
+    swapChanceEnd: 0.6
+    introduceCursed: 0
+    introduceSwap: 1
+  - name: GOLD
+    color: {r: 1, g: 0.8, b: 0.3, a: 1}
+    gainPerSuccess: 0.2
+    beatsStart: 1.4
+    beatsEnd: 1
+    lengthStart: 4
+    lengthEnd: 5
+    cursedChanceStart: 0.3
+    cursedChanceEnd: 0.4
+    swapChanceStart: 0.5
+    swapChanceEnd: 0.7
+    introduceCursed: 0
+    introduceSwap: 0
   wrongPressShake: 0.6
 --- !u!4 &1218210674
 Transform:
