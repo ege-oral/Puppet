@@ -10,5 +10,9 @@ namespace Puppet.Prototype
     {
         public static event Action<Judgement> Judged;
         public static void Raise(Judgement j) => Judged?.Invoke(j);
+
+        /// <summary>Arg: string index (0 = bronze, 1 = silver, 2 = gold).</summary>
+        public static event Action<int> StringCut;
+        public static void RaiseStringCut(int index) => StringCut?.Invoke(index);
     }
 }

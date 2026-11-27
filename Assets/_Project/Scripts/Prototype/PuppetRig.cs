@@ -32,8 +32,45 @@ namespace Puppet.Prototype
 
         void Awake() => Build();
 
-        void OnEnable() => GameEvents.Judged += OnJudged;
-        void OnDisable() => GameEvents.Judged -= OnJudged;
+        // The three story strings: bronze (left arm), silver (right arm), gold (head).
+        static readonly int[] CutOrder = { (int)Limb.LeftArm, (int)Limb.RightArm, 4 };
+        static readonly Color[] CutColors =
+        {
+            new(0.8f, 0.5f, 0.25f), new(0.8f, 0.83f, 0.88f), new(1f, 0.8f, 0.3f),
+        };
+
+        readonly bool[] freeLimb = new bool[4];
+        bool fullyFree;
+        float barLift;
+
+        void OnEnable()
+        {
+            GameEvents.Judged += OnJudged;
+            GameEvents.StringCut += OnStringCut;
+        }
+
+        void OnDisable()
+        {
+            GameEvents.Judged -= OnJudged;
+            GameEvents.StringCut -= OnStringCut;
+        }
+
+        /// <summary>Snap a story string: its limb stops following the keys and moves on its own.</summary>
+        void OnStringCut(int index)
+        {
+            if (index < 0 || index >= CutOrder.Length) return;
+            int s = CutOrder[index];
+            strings[s].gameObject.SetActive(false);
+            if (s < 4) freeLimb[s] = true;
+            else
+            {
+                // Gold = the head string: Edmund is free. Everything lets go.
+                fullyFree = true;
+                for (int i = 0; i < 5; i++) strings[i].gameObject.SetActive(false);
+                for (int i = 0; i < 4; i++) freeLimb[i] = true;
+            }
+            slump = 1f;
+        }
 
         void OnJudged(Judgement j)
         {
@@ -54,9 +91,12 @@ namespace Puppet.Prototype
                         pressed[(int)limb]++;
 
             float k = 1f - Mathf.Exp(-response * dt);
+            float danceBeat = clock != null && clock.IsRunning ? (float)clock.Beat : Time.time * 1.25f;
             for (int i = 0; i < 4; i++)
             {
                 float target = pressed[i] == 0 ? 0f : Mathf.Clamp01(0.6f + 0.2f * (pressed[i] - 1));
+                // A freed limb ignores the keys and dances to the beat on its own.
+                if (freeLimb[i]) target = 0.35f + 0.3f * Mathf.Sin(danceBeat * Mathf.PI + i * 1.7f);
                 amount[i] = Mathf.Lerp(amount[i], target, k);
 
                 bool isLeft = i == (int)Limb.LeftArm || i == (int)Limb.LeftLeg;
@@ -81,7 +121,8 @@ namespace Puppet.Prototype
 
             float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f;
             barRoot.localRotation = Quaternion.Euler(0f, 0f, tilt);
-            barRoot.localPosition = new Vector3(0f, 6.5f + bob * 0.5f + bounce * 0.15f, 0f);
+            if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
+            barRoot.localPosition = new Vector3(0f, 6.5f + bob * 0.5f + bounce * 0.15f + barLift, 0f);
         }
 
         void LateUpdate()
@@ -95,7 +136,7 @@ namespace Puppet.Prototype
             Vector3 d = b - a;
             s.position = (a + b) * 0.5f;
             s.rotation = Quaternion.FromToRotation(Vector3.up, d);
-            s.localScale = new Vector3(0.025f, d.magnitude * 0.5f, 0.025f);
+            s.localScale = new Vector3(s.localScale.x, d.magnitude * 0.5f, s.localScale.z);
         }
 
         // ---------- Construction ----------
@@ -141,7 +182,13 @@ namespace Puppet.Prototype
             anchors[4] = Empty("A_Head", barRoot, Vector3.zero);
 
             for (int i = 0; i < 5; i++)
-                strings[i] = Prim(PrimitiveType.Cylinder, "String", transform, Vector3.zero, Vector3.one, StringColor);
+            {
+                int story = System.Array.IndexOf(CutOrder, i);
+                strings[i] = Prim(PrimitiveType.Cylinder, "String", transform, Vector3.zero, Vector3.one,
+                    story >= 0 ? CutColors[story] : StringColor);
+                float w = story >= 0 ? 0.05f : 0.025f; // story strings are thicker
+                strings[i].localScale = new Vector3(w, 1f, w);
+            }
         }
 
         static Transform Empty(string name, Transform parent, Vector3 localPos)

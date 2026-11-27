@@ -10,7 +10,8 @@ namespace Puppet.Prototype
     /// Version 1 (balloons) skinned with the team's typewriter UI.
     /// The live balloon is a cream key cap that inflates where the word sits; once grabbed
     /// it turns into the red "pressed" cap and slides left like a typewriter carriage.
-    /// The VirtualKeyboard below mirrors the physical keys (red = held).
+    /// Cursed balloons are dark (don't press). A swap flips a held cap to a new letter.
+    /// Top-right: tension of the current story string; when full it SNAPS.
     /// </summary>
     public class BalloonView : MonoBehaviour
     {
@@ -29,12 +30,14 @@ namespace Puppet.Prototype
         static readonly Color Cream = new(0.97f, 0.9f, 0.78f);
         static readonly Color Red = new(0.88f, 0.27f, 0.17f);
         static readonly Color DangerTint = new(1f, 0.62f, 0.5f);
+        static readonly Color CursedTint = new(0.42f, 0.32f, 0.48f);
         const float ArtAspect = 197f / 224f;
 
         class Slot
         {
             public RectTransform root;
             public Image cap, rope;
+            public Text tag;
             public CanvasGroup group;
             public BalloonState shown = BalloonState.Hidden;
             public float animTime;
@@ -47,10 +50,11 @@ namespace Puppet.Prototype
         readonly List<Image> dots = new();
         Font font;
         Sprite circle;
-        RectTransform rowRoot;
-        Text headerText, feedbackText, statsText;
-        Image beatDot;
-        float feedbackFlash;
+        RectTransform rowRoot, meterRoot;
+        Text headerText, feedbackText, statsText, meterLabel, snapText;
+        Image beatDot, meterFill;
+        float feedbackFlash, snapTime = -1f;
+        int snappedStage;
 
         void Awake()
         {
@@ -64,6 +68,8 @@ namespace Puppet.Prototype
             game.BalloonPopped += OnPopped;
             game.BalloonSpawned += OnSpawned;
             game.WrongKey += OnWrongKey;
+            game.SwapStarted += OnSwap;
+            game.StringSnapped += OnSnapped;
         }
 
         void OnDisable()
@@ -72,12 +78,8 @@ namespace Puppet.Prototype
             game.BalloonPopped -= OnPopped;
             game.BalloonSpawned -= OnSpawned;
             game.WrongKey -= OnWrongKey;
-        }
-
-        void OnWrongKey(Key key)
-        {
-            keyboard?.GetView(key)?.Shake();
-            feedbackFlash = Mathf.Max(feedbackFlash, 0.7f);
+            game.SwapStarted -= OnSwap;
+            game.StringSnapped -= OnSnapped;
         }
 
         void OnPopped(Balloon b)
@@ -88,6 +90,19 @@ namespace Puppet.Prototype
 
         // Wiggle the matching key on the keyboard so the player can find it.
         void OnSpawned(Balloon b) => keyboard?.GetView(b.key)?.Shake(0.6f);
+        void OnSwap(Balloon b) => keyboard?.GetView(b.key)?.Shake(1f);
+
+        void OnWrongKey(Key key)
+        {
+            keyboard?.GetView(key)?.Shake();
+            feedbackFlash = Mathf.Max(feedbackFlash, 0.7f);
+        }
+
+        void OnSnapped(int stage)
+        {
+            snappedStage = stage;
+            snapTime = 0f;
+        }
 
         void Update()
         {
@@ -99,17 +114,15 @@ namespace Puppet.Prototype
 
             while (slots.Count < balloons.Count) slots.Add(NewSlot());
 
-            int layoutIndex = Mathf.Min(game.CurrentIndex, Mathf.Max(0, balloons.Count - 1));
-
             for (int i = 0; i < slots.Count; i++)
             {
                 var s = slots[i];
                 var b = i < balloons.Count ? balloons[i] : null;
                 var state = b != null ? b.state : BalloonState.Hidden;
 
-                // Let a pop / fly-away finish even after the logic has reset the balloon.
+                // Let a pop / fly-away / resist finish even after the logic has reset the balloon.
                 if (state == BalloonState.Hidden && !s.done &&
-                    (s.shown == BalloonState.Popped || s.shown == BalloonState.Released))
+                    (s.shown is BalloonState.Popped or BalloonState.Released or BalloonState.Resisted))
                     state = s.shown;
 
                 if (state != s.shown)
@@ -125,16 +138,18 @@ namespace Puppet.Prototype
                 s.root.gameObject.SetActive(visible);
                 if (!visible) continue;
 
-                bool pressedArt = state == BalloonState.Held || state == BalloonState.Released;
+                bool cursed = b != null && b.kind == BalloonKind.Cursed;
+                bool pressedArt = state is BalloonState.Held or BalloonState.Released;
                 if (b != null) SetArt(s, b.key, pressedArt);
 
-                Vector2 target = new((i - layoutIndex) * spacing, 0f);
+                Vector2 target = new((i - game.LayoutIndex) * spacing, 0f);
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 
                 float scale = 1f, alpha = 1f, rot = 0f;
                 Color tint = Color.white;
                 Vector2 offset = Vector2.zero;
+                string tag = "";
 
                 switch (state)
                 {
@@ -142,8 +157,26 @@ namespace Puppet.Prototype
                     {
                         float p = b.Progress(beat);
                         scale = Mathf.Lerp(0.35f, 1.25f, p) * (1f + beatPulse * 0.06f);
+                        if (cursed)
+                        {
+                            tint = CursedTint;
+                            rot = Mathf.Sin(Time.time * 5f) * 6f;
+                            tag = "DON'T";
+                        }
+                        else
+                        {
+                            tint = Color.Lerp(Color.white, DangerTint, p * p);
+                            rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
+                        }
+                        break;
+                    }
+                    case BalloonState.Swapping:
+                    {
+                        float p = b.Progress(beat);
+                        scale = 1.05f + Mathf.Sin(Time.time * 20f) * 0.05f;
                         tint = Color.Lerp(Color.white, DangerTint, p * p);
-                        rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
+                        rot = Mathf.Sin(Time.time * 30f) * 8f;
+                        tag = "SWAP";
                         break;
                     }
                     case BalloonState.Held:
@@ -156,6 +189,15 @@ namespace Puppet.Prototype
                         scale = Mathf.Lerp(1.2f, 1.9f, t);
                         alpha = 1f - t;
                         tint = Red;
+                        if (t >= 1f) s.done = true;
+                        break;
+                    }
+                    case BalloonState.Resisted:
+                    {
+                        float t = s.animTime / 0.35f;
+                        scale = Mathf.Lerp(1.2f, 0.2f, t);
+                        alpha = 1f - t;
+                        tint = CursedTint;
                         if (t >= 1f) s.done = true;
                         break;
                     }
@@ -175,6 +217,9 @@ namespace Puppet.Prototype
                 s.root.localRotation = Quaternion.Euler(0, 0, rot);
                 s.cap.color = tint;
                 s.group.alpha = alpha;
+                s.tag.text = tag;
+                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f) : Red;
+                s.rope.enabled = !cursed;
             }
 
             UpdateHud(balloons, beat, beatPulse);
@@ -190,23 +235,35 @@ namespace Puppet.Prototype
         void UpdateHud(IReadOnlyList<Balloon> balloons, double beat, float beatPulse)
         {
             var phase = game.CurrentPhase;
+            var stage = game.Stage;
 
-            headerText.text = phase == BalloonGame.Phase.Idle
-                ? "GRAB THE STRINGS"
-                : $"SEQUENCE {game.SequenceNumber}  ·  ATTEMPT {game.Attempt}/{game.MaxAttempts}";
+            headerText.text = phase switch
+            {
+                BalloonGame.Phase.Idle => "GRAB THE STRINGS",
+                BalloonGame.Phase.Free => "EDMUND IS FREE",
+                _ => $"SEQUENCE {game.SequenceNumber}  ·  ATTEMPT {game.Attempt}/{game.MaxAttempts}",
+            };
 
             statsText.text = $"DONE {game.Completed}\nSKIPPED {game.Abandoned}";
 
             int until = Mathf.Max(0, Mathf.CeilToInt((float)(game.NextStartBeat - beat)));
+            var step = game.CurrentStep;
             feedbackText.text = phase switch
             {
                 BalloonGame.Phase.Idle =>
-                    "Press each letter before it pops, and keep holding it.\nPress SPACE to start",
+                    "Press each letter before it pops, and keep holding it.\n" +
+                    "Never press the dark ones.  Press SPACE to start",
                 BalloonGame.Phase.Waiting => until > 0 ? until.ToString() : "",
+                BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Swap =>
+                    $"Swap! Move your finger to {KeyboardLayout.ToChar(step.swapTo)}",
+                BalloonGame.Phase.Playing when step != null && game.CurrentStepStarted && step.type == StepType.Resist =>
+                    "Don't press it. Resist!",
                 BalloonGame.Phase.Success => "Bravo! Release all keys",
+                BalloonGame.Phase.Snap => $"The {Title(game.stages[snappedStage].name)} string snapped! Release all keys",
                 BalloonGame.Phase.Failed => game.Attempt == 1
-                    ? $"Pop! New sequence in {until}"
-                    : $"Pop! Retry {game.Attempt}/{game.MaxAttempts} in {until}",
+                    ? $"{game.FailReason} New sequence in {until}"
+                    : $"{game.FailReason} Retry {game.Attempt}/{game.MaxAttempts} in {until}",
+                BalloonGame.Phase.Free => "You cut all three strings.  Press ENTER to play again",
                 _ => "",
             };
 
@@ -215,24 +272,61 @@ namespace Puppet.Prototype
             float shake = feedbackFlash > 0.5f ? Mathf.Sin(Time.time * 60f) * 10f * feedbackFlash : 0f;
             feedbackText.rectTransform.anchoredPosition = new Vector2(shake, 55f);
 
-            // Progress dots under the row.
+            // Progress dots.
             while (dots.Count < balloons.Count) dots.Add(NewDot());
             for (int i = 0; i < dots.Count; i++)
             {
-                bool on = i < balloons.Count && phase != BalloonGame.Phase.Idle;
+                bool on = i < balloons.Count && phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
                 dots[i].gameObject.SetActive(on);
                 if (!on) continue;
                 float x = (i - (balloons.Count - 1) * 0.5f) * 36f;
                 dots[i].rectTransform.anchoredPosition = new Vector2(x, 395f);
                 var st = balloons[i].state;
-                dots[i].color = st == BalloonState.Held || st == BalloonState.Released
-                    ? Red
-                    : new Color(Cream.r, Cream.g, Cream.b, 0.3f);
+                dots[i].color = st switch
+                {
+                    BalloonState.Held or BalloonState.Released => Red,
+                    BalloonState.Resisted => CursedTint,
+                    _ => balloons[i].kind == BalloonKind.Cursed
+                        ? new Color(CursedTint.r, CursedTint.g, CursedTint.b, 0.6f)
+                        : new Color(Cream.r, Cream.g, Cream.b, 0.3f),
+                };
             }
 
             beatDot.color = new Color(Cream.r, Cream.g, Cream.b, 0.15f + beatPulse * 0.85f);
             beatDot.rectTransform.localScale = Vector3.one * (1f + beatPulse * 0.4f);
+
+            // String tension meter: trembles as it nears snapping.
+            bool showMeter = phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
+            meterRoot.gameObject.SetActive(showMeter);
+            if (showMeter)
+            {
+                var meterStage = phase == BalloonGame.Phase.Snap ? game.stages[snappedStage] : stage;
+                float tension = phase == BalloonGame.Phase.Snap ? 1f : game.Tension;
+                meterLabel.text = $"{meterStage.name} STRING";
+                meterLabel.color = meterStage.color;
+                meterFill.color = meterStage.color;
+                meterFill.rectTransform.anchorMax = new Vector2(tension, 1f);
+                float tremble = tension > 0.6f ? (tension - 0.6f) * 10f : 0f;
+                meterRoot.anchoredPosition = new Vector2(-40f, -40f) +
+                    new Vector2(Mathf.Sin(Time.time * 47f), Mathf.Sin(Time.time * 53f)) * tremble;
+            }
+
+            // SNAP! overlay.
+            if (snapTime >= 0f)
+            {
+                snapTime += Time.deltaTime;
+                float t = snapTime / 1.6f;
+                snapText.gameObject.SetActive(t < 1f);
+                snapText.text = "SNAP!";
+                var c = game.stages[snappedStage].color;
+                snapText.color = new Color(c.r, c.g, c.b, 1f - t * t);
+                snapText.rectTransform.localScale = Vector3.one * (1.6f - 0.6f * Mathf.Min(1f, t * 4f));
+                snapText.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(snapTime * 40f) * 6f * (1f - t));
+                if (t >= 1f) snapTime = -1f;
+            }
         }
+
+        static string Title(string s) => string.IsNullOrEmpty(s) ? s : s[0] + s.Substring(1).ToLowerInvariant();
 
         // ---------- Construction ----------
 
@@ -248,7 +342,7 @@ namespace Puppet.Prototype
             rowRoot.anchoredPosition = rowCenter;
             rowRoot.sizeDelta = Vector2.zero;
 
-            feedbackText = Txt("Feedback", root, 44, new Vector2(0f, 95f));
+            feedbackText = Txt("Feedback", root, 44, new Vector2(0f, 55f));
 
             statsText = Txt("Stats", root, 28, new Vector2(40f, -40f));
             var srt = statsText.rectTransform;
@@ -260,6 +354,34 @@ namespace Puppet.Prototype
             beatDot.sprite = circle;
             beatDot.rectTransform.anchoredPosition = new Vector2(0f, 360f);
             beatDot.rectTransform.sizeDelta = new Vector2(20f, 20f);
+
+            // Tension meter (top-right, above Edmund).
+            meterRoot = NewRect("StringMeter", root);
+            meterRoot.anchorMin = meterRoot.anchorMax = meterRoot.pivot = new Vector2(1f, 1f);
+            meterRoot.sizeDelta = new Vector2(380f, 70f);
+            meterRoot.anchoredPosition = new Vector2(-40f, -40f);
+            meterLabel = Txt("Label", meterRoot, 28, Vector2.zero);
+            var mlr = meterLabel.rectTransform;
+            mlr.anchorMin = mlr.anchorMax = mlr.pivot = new Vector2(1f, 1f);
+            mlr.sizeDelta = new Vector2(380f, 36f);
+            meterLabel.alignment = TextAnchor.UpperRight;
+            var barBg = NewImage("BarBG", meterRoot, new Color(Cream.r, Cream.g, Cream.b, 0.15f));
+            var bbr = barBg.rectTransform;
+            bbr.anchorMin = new Vector2(0f, 0f);
+            bbr.anchorMax = new Vector2(1f, 0f);
+            bbr.pivot = new Vector2(0.5f, 0f);
+            bbr.sizeDelta = new Vector2(0f, 14f);
+            bbr.anchoredPosition = new Vector2(0f, 6f);
+            meterFill = NewImage("Fill", bbr, Cream);
+            var mfr = meterFill.rectTransform;
+            mfr.anchorMin = Vector2.zero;
+            mfr.anchorMax = new Vector2(0f, 1f);
+            mfr.offsetMin = mfr.offsetMax = Vector2.zero;
+
+            snapText = Txt("Snap", root, 200, rowCenter);
+            snapText.fontStyle = FontStyle.Bold;
+            snapText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(6f, -6f);
+            snapText.gameObject.SetActive(false);
         }
 
         Slot NewSlot()
@@ -281,6 +403,10 @@ namespace Puppet.Prototype
             crt.anchorMin = Vector2.zero;
             crt.anchorMax = Vector2.one;
             crt.offsetMin = crt.offsetMax = Vector2.zero;
+
+            s.tag = Txt("Tag", s.root, 30, new Vector2(0f, capWidth * ArtAspect * 0.5f + 24f));
+            s.tag.fontStyle = FontStyle.Bold;
+            s.tag.rectTransform.sizeDelta = new Vector2(300f, 40f);
 
             s.root.gameObject.SetActive(false);
             return s;
