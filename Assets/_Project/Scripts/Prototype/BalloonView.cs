@@ -378,7 +378,7 @@ namespace Puppet.Prototype
             beatDot.rectTransform.localScale = Vector3.one * (1f + beatPulse * 0.4f);
 
             // String tension meter: trembles as it nears snapping.
-            bool showMeter = game.Lesson == 0 && phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
+            bool showMeter = game.Lesson == 0 && !game.InTask && phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
             meterRoot.gameObject.SetActive(showMeter);
             if (showMeter)
             {

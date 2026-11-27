@@ -51,6 +51,10 @@ namespace Puppet.Prototype
         public float legRaiseAngle = 60f;
         public float response = 14f;
 
+        /// <summary>0..1 set by a walker: legs kick alternately and the body hops like a marionette.</summary>
+        [System.NonSerialized] public float walk;
+        float walkPhase;
+
         static readonly Color Wood = new(0.86f, 0.70f, 0.52f);
         static readonly Color StringColor = new(0.95f, 0.95f, 0.9f);
 
@@ -126,9 +130,16 @@ namespace Puppet.Prototype
 
             float k = 1f - Mathf.Exp(-response * dt);
             float danceBeat = clock != null && clock.IsRunning ? (float)clock.Beat : Time.time * 1.25f;
+            walkPhase += dt * 9f * walk;
             for (int i = 0; i < 4; i++)
             {
                 float target = pressed[i] == 0 ? 0f : Mathf.Clamp01(0.6f + 0.2f * (pressed[i] - 1));
+                // Walking: the strings yank the legs up one after the other.
+                if (walk > 0.01f && (i == (int)Limb.LeftLeg || i == (int)Limb.RightLeg))
+                {
+                    float step = Mathf.Sin(walkPhase + (i == (int)Limb.LeftLeg ? 0f : Mathf.PI));
+                    target = Mathf.Max(target, walk * Mathf.Max(0f, step) * 0.6f);
+                }
                 // A freed limb ignores the keys and dances to the beat on its own.
                 if (freeLimb[i]) target = 0.35f + 0.3f * Mathf.Sin(danceBeat * Mathf.PI + i * 1.7f);
                 amount[i] = Mathf.Lerp(amount[i], target, k);
@@ -150,7 +161,8 @@ namespace Puppet.Prototype
             bounce = Mathf.MoveTowards(bounce, 0f, dt * 4f);
             slump = Mathf.MoveTowards(slump, 0f, dt * 2.5f);
 
-            body.localPosition = new Vector3(0f, bob + bounce * 0.25f - slump * 0.3f, 0f);
+            float hop = walk * Mathf.Abs(Mathf.Sin(walkPhase)) * 0.18f;
+            body.localPosition = new Vector3(0f, bob + hop + bounce * 0.25f - slump * 0.3f, 0f);
             // Flat sprites tilt on Z; the 3D placeholder nods on X.
             head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f) : Quaternion.Euler(slump * 30f, 0f, 0f);
 

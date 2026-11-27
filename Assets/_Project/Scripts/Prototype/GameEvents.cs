@@ -15,4 +15,11 @@ namespace Puppet.Prototype
         public static event Action<int> StringCut;
         public static void RaiseStringCut(int index) => StringCut?.Invoke(index);
     }
+
+    /// <summary>Carries info between scenes.</summary>
+    public static class GameFlow
+    {
+        /// <summary>True when the player comes from the apartment: the street skips its lessons.</summary>
+        public static bool SkipLessons;
+    }
 }

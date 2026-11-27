@@ -30,6 +30,24 @@ namespace Puppet.Prototype
 
     public enum StepType { Grab, Resist, Swap }
 
+    /// <summary>One self-contained balloon sequence that a world object (shower, stove...) asks for.</summary>
+    [Serializable]
+    public class TaskSpec
+    {
+        public string name = "Task";
+        [Tooltip("Fixed letters. Empty = a random zig-zag of 'length' letters.")]
+        public string[] keys = Array.Empty<string>();
+        public int length = 3;
+        [Tooltip("Indices (into the letters) that are cursed: DON'T press, let them pop.")]
+        public int[] cursedIndices = Array.Empty<int>();
+        [Tooltip("Never pop (lesson-1 style). Letting go just deflates back.")]
+        public bool patient;
+        [Tooltip("Beats until a balloon pops (ignored when patient).")]
+        public float beatsPerBalloon = 3f;
+        [Tooltip("Completed caps stay lit until every key is let go.")]
+        public bool waitForRelease = true;
+    }
+
     public class Step
     {
         public StepType type;
@@ -141,6 +159,47 @@ namespace Puppet.Prototype
         /// <summary>0 = normal play, 1 = lesson 1 (press &amp; hold), 2 = lesson 2 (pops).</summary>
         public int Lesson { get; private set; }
 
+        [Header("Driven from outside (apartment tasks)")]
+        [Tooltip("Something else (e.g. ApartmentGame) starts sequences with RunTask. No lessons, no SPACE start, no strings.")]
+        public bool externalControl;
+
+        TaskSpec task;
+        public bool InTask => task != null;
+        public TaskSpec CurrentTask => task;
+        public event Action<TaskSpec> TaskSucceeded;
+        public event Action<TaskSpec> TaskFailed;
+
+        /// <summary>Run one task sequence (shower, coffee...). Retries on failure until it succeeds.</summary>
+        public void RunTask(TaskSpec spec)
+        {
+            task = spec;
+            Lesson = 0;
+            SequenceNumber++;
+            Attempt = 1;
+            pendingNewSequence = false;
+            balloons.Clear();
+            steps.Clear();
+
+            var keys = new List<Key>();
+            foreach (var name in spec.keys ?? Array.Empty<string>())
+                if (Enum.TryParse(name, true, out Key k) && keyX.ContainsKey(k) && !keys.Contains(k)) keys.Add(k);
+            if (keys.Count == 0) keys = ZigZag(Mathf.Max(1, spec.length));
+
+            for (int i = 0; i < keys.Count; i++)
+            {
+                bool cursed = spec.cursedIndices != null && Array.IndexOf(spec.cursedIndices, i) >= 0;
+                balloons.Add(new Balloon
+                {
+                    key = keys[i], originalKey = keys[i], state = BalloonState.Hidden,
+                    kind = cursed ? BalloonKind.Cursed : BalloonKind.Normal,
+                    patient = spec.patient && !cursed,
+                });
+                steps.Add(new Step { type = cursed ? StepType.Resist : StepType.Grab, balloon = i });
+            }
+
+            StartAttempt(clock.IsRunning ? Math.Ceiling(Beat + 0.25) : double.MinValue);
+        }
+
         /// <summary>A held key was let go during lesson 1: the cap went back to waiting.</summary>
         public event Action<Balloon> BalloonLetGo;
 
@@ -228,7 +287,14 @@ namespace Puppet.Prototype
         {
             kbNow = Keyboard.current;
             LateUpdate();
-            if (onboarding) StartLessonOne();
+            if (externalControl) return;
+            if (GameFlow.SkipLessons)
+            {
+                // Coming from the apartment: the lessons were the morning routine. Straight to the strings.
+                GameFlow.SkipLessons = false;
+                Begin();
+            }
+            else if (onboarding) StartLessonOne();
         }
 
         // ---------- Onboarding ----------
@@ -298,6 +364,14 @@ namespace Puppet.Prototype
         void AfterSuccess(double beat)
         {
             ReleaseHeld();
+            if (task != null)
+            {
+                var done = task;
+                task = null;
+                CurrentPhase = Phase.Idle; // hand control back to whoever started the task
+                TaskSucceeded?.Invoke(done);
+                return;
+            }
             NextStartBeat = Math.Ceiling(beat + 0.5);
             CurrentPhase = Phase.Waiting;
             pendingNewSequence = true;
@@ -347,7 +421,7 @@ namespace Puppet.Prototype
             switch (CurrentPhase)
             {
                 case Phase.Idle:
-                    if (Pressed(Key.Space)) Begin();
+                    if (!externalControl && Pressed(Key.Space)) Begin();
                     break;
 
                 case Phase.Waiting:
@@ -368,7 +442,8 @@ namespace Puppet.Prototype
                     // Afterwards: letting go sends them off (next sequence on the next beat);
                     // holding on auto-continues so the flow never stalls.
                     bool released = !AnyHeldDown();
-                    if (Lesson == 1 ? released
+                    bool mustRelease = Lesson == 1 || (task != null && task.waitForRelease);
+                    if (mustRelease ? released
                         : (beat >= successEndBeat && released) || beat >= successEndBeat + autoReleaseBeats)
                         AfterSuccess(beat);
                     break;
@@ -487,7 +562,7 @@ namespace Puppet.Prototype
                 CurrentStepStarted = true;
                 cur.spawnBeat = Math.Max(step.startBeat, beat);
                 cur.popBeat = cur.patient ? double.MaxValue
-                    : cur.spawnBeat + (Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
+                    : cur.spawnBeat + (task != null ? task.beatsPerBalloon : Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
 
                 if (step.type == StepType.Swap)
                 {
@@ -579,7 +654,7 @@ namespace Puppet.Prototype
             SequenceCompleted?.Invoke();
             GameEvents.Raise(Judgement.Perfect);
             successEndBeat = beat + successShineBeats;
-            if (Lesson > 0)
+            if (Lesson > 0 || task != null)
             {
                 CurrentPhase = Phase.Success; // lessons don't touch the strings
                 return;
@@ -629,7 +704,8 @@ namespace Puppet.Prototype
             GameEvents.Raise(Judgement.Miss);
             NextStartBeat = Math.Ceiling(Beat) + pauseBeatsAfterFail;
             CurrentPhase = Phase.Failed;
-            if (Lesson > 0) return; // lessons: same letters again, as often as needed
+            if (task != null) TaskFailed?.Invoke(task);
+            if (Lesson > 0 || task != null) return; // lessons & tasks: same letters again, as often as needed
 
             Tension = Mathf.Max(0f, Tension - failPenalty);
             if (Attempt >= MaxAttempts)
