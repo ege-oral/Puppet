@@ -97,6 +97,7 @@ namespace Puppet.PrototypeEditor
             puppet.AddComponent<PuppetRig>().clock = clock;
 
             cam.gameObject.AddComponent<CameraPunch>().clock = clock;
+            cam.gameObject.AddComponent<ScreenShake>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 

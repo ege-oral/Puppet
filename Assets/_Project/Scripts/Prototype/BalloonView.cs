@@ -63,6 +63,7 @@ namespace Puppet.Prototype
             if (game == null) return;
             game.BalloonPopped += OnPopped;
             game.BalloonSpawned += OnSpawned;
+            game.WrongKey += OnWrongKey;
         }
 
         void OnDisable()
@@ -70,6 +71,13 @@ namespace Puppet.Prototype
             if (game == null) return;
             game.BalloonPopped -= OnPopped;
             game.BalloonSpawned -= OnSpawned;
+            game.WrongKey -= OnWrongKey;
+        }
+
+        void OnWrongKey(Key key)
+        {
+            keyboard?.GetView(key)?.Shake();
+            feedbackFlash = Mathf.Max(feedbackFlash, 0.7f);
         }
 
         void OnPopped(Balloon b)

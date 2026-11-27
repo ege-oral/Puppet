@@ -57,6 +57,11 @@ namespace Puppet.Prototype
         public event Action<Balloon> BalloonPopped;
         public event Action<Balloon> BalloonGrabbed;
         public event Action<Balloon> BalloonSpawned;
+        /// <summary>A letter that is neither the live balloon nor already held. No penalty, feedback only.</summary>
+        public event Action<Key> WrongKey;
+
+        [Header("Wrong press feedback")]
+        [Range(0f, 1f)] public float wrongPressShake = 0.6f;
 
         public Phase CurrentPhase { get; private set; } = Phase.Idle;
         public IReadOnlyList<Balloon> Balloons => balloons;
@@ -71,7 +76,7 @@ namespace Puppet.Prototype
 
         readonly List<Balloon> balloons = new();
         int currentLength;
-        AudioClip grabClip, popClip, successClip, spawnClip;
+        AudioClip grabClip, popClip, successClip, spawnClip, wrongClip;
 
         static readonly Dictionary<Key, float> keyX = new();
 
@@ -88,6 +93,7 @@ namespace Puppet.Prototype
             spawnClip = ProceduralAudio.Blip(440f, 0.12f, 0.05f);
             popClip = ProceduralAudio.Pop();
             successClip = ProceduralAudio.Arpeggio(660f);
+            wrongClip = ProceduralAudio.Blip(110f, 0.45f, 0.14f);
         }
 
         // Own edge detection (compare with last frame) instead of wasPressedThisFrame:
@@ -213,6 +219,15 @@ namespace Puppet.Prototype
 
             var cur = balloons[CurrentIndex];
 
+            foreach (var k in keyX.Keys)
+            {
+                if (k == cur.key || !Pressed(k) || IsGrabbed(k)) continue;
+                sfx.pitch = 1f;
+                sfx.PlayOneShot(wrongClip);
+                ScreenShake.Add(wrongPressShake);
+                WrongKey?.Invoke(k);
+            }
+
             if (cur.state == BalloonState.Hidden && beat >= cur.spawnBeat)
             {
                 cur.state = BalloonState.Inflating;
@@ -249,6 +264,13 @@ namespace Puppet.Prototype
             {
                 Fail(CurrentIndex);
             }
+        }
+
+        bool IsGrabbed(Key k)
+        {
+            for (int i = 0; i < CurrentIndex; i++)
+                if (balloons[i].key == k) return true;
+            return false;
         }
 
         void Fail(int culprit)
