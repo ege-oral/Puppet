@@ -52,7 +52,11 @@ namespace Puppet.Prototype
             public float animTime;
             public Vector2 pos;
             public bool placed, done;
+            public float perfectTime = -1f;
         }
+
+        static readonly Color Gold = new(1f, 0.82f, 0.3f);
+        const float PerfectFlashSeconds = 0.6f;
 
         readonly List<Slot> slots = new();
         readonly Dictionary<Key, VirtualKeyboard.KeySprites> spriteMap = new();
@@ -82,6 +86,7 @@ namespace Puppet.Prototype
             game.WrongKey += OnWrongKey;
             game.SwapStarted += OnSwap;
             game.StringSnapped += OnSnapped;
+            game.BalloonGrabbed += OnGrabbed;
         }
 
         void OnDisable()
@@ -92,6 +97,15 @@ namespace Puppet.Prototype
             game.WrongKey -= OnWrongKey;
             game.SwapStarted -= OnSwap;
             game.StringSnapped -= OnSnapped;
+            game.BalloonGrabbed -= OnGrabbed;
+        }
+
+        void OnGrabbed(Balloon b)
+        {
+            if (!b.perfect) return;
+            var list = game.Balloons;
+            for (int i = 0; i < list.Count && i < slots.Count; i++)
+                if (list[i] == b) slots[i].perfectTime = 0f;
         }
 
         void OnPopped(Balloon b)
@@ -152,6 +166,8 @@ namespace Puppet.Prototype
                     s.animTime = 0f;
                     s.done = false;
                     if (state == BalloonState.Inflating) s.placed = false;
+                    // (OnGrabbed sets the flash just before the Held state shows up, so keep it then.)
+                    if (state != BalloonState.Held) s.perfectTime = -1f;
                 }
                 s.animTime += Time.deltaTime;
 
@@ -167,7 +183,7 @@ namespace Puppet.Prototype
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 
-                float scale = 1f, alpha = 1f, rot = 0f, tilt = 0f, shine = 0f, sweep = 0f;
+                float scale = 1f, alpha = 1f, rot = 0f, tilt = 0f, shine = 0f, sweep = 0f, flash = 0f;
                 Color tint = Color.white;
                 Vector2 offset = Vector2.zero;
                 string tag = "";
@@ -203,6 +219,15 @@ namespace Puppet.Prototype
                     case BalloonState.Held:
                         scale = 0.9f + Mathf.Sin(Time.time * 6f + i) * 0.025f + beatPulse * 0.05f;
                         rot = Mathf.Sin(Time.time * 2f + i) * 2f;
+                        if (s.perfectTime >= 0f)
+                        {
+                            // PERFECT: white flash + pop + gold tag, fading out.
+                            s.perfectTime += Time.deltaTime;
+                            flash = 1f - s.perfectTime / PerfectFlashSeconds;
+                            if (flash <= 0f) { flash = 0f; s.perfectTime = -1f; }
+                            scale += 0.18f * flash * flash;
+                            tag = flash > 0f ? "PERFECT" : "";
+                        }
                         if (shineStart >= 0f)
                         {
                             // Left-to-right wave, plays once.
@@ -263,14 +288,18 @@ namespace Puppet.Prototype
 
                 // Lit-up face + glossy band (masked to the cap shape) + warm glow behind.
                 float capH = capWidth * ArtAspect;
-                s.face.color = new Color(1f, 0.9f, 0.7f, 0.1f * shine);
+                s.face.color = flash > 0f
+                    ? new Color(1f, 1f, 1f, 0.55f * flash)
+                    : new Color(1f, 0.9f, 0.7f, 0.1f * shine);
                 s.band.color = new Color(1f, 1f, 1f, 0.85f * Mathf.Sin(sweep * Mathf.PI));
                 s.band.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(capH * 0.8f, -capH * 0.8f, sweep));
                 s.glow.color = new Color(1f, 0.72f, 0.4f, 0.55f * shine);
                 s.glow.rectTransform.localScale = Vector3.one * (1f + 0.15f * shine);
                 s.group.alpha = alpha;
                 s.tag.text = tag;
-                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f) : Red;
+                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f)
+                    : flash > 0f ? new Color(Gold.r, Gold.g, Gold.b, flash)
+                    : Red;
                 s.rope.enabled = !cursed;
             }
 
@@ -296,7 +325,7 @@ namespace Puppet.Prototype
                 _ => $"SEQUENCE {game.SequenceNumber}  ·  ATTEMPT {game.Attempt}/{game.MaxAttempts}",
             };
 
-            statsText.text = $"DONE {game.Completed}\nSKIPPED {game.Abandoned}";
+            statsText.text = $"DONE {game.Completed}\nSKIPPED {game.Abandoned}\nPERFECT {game.Perfects}";
 
             int until = Mathf.Max(0, Mathf.CeilToInt((float)(game.NextStartBeat - beat)));
             var step = game.CurrentStep;

@@ -18,6 +18,8 @@ namespace Puppet.Prototype
         public BalloonState state;
         public double spawnBeat;
         public double popBeat;
+        /// <summary>Last grab landed on a beat.</summary>
+        public bool perfect;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
@@ -115,6 +117,19 @@ namespace Puppet.Prototype
         [Header("Wrong press feedback")]
         [Range(0f, 1f)] public float wrongPressShake = 0.6f;
 
+        [Header("On-beat grabs")]
+        [Tooltip("Seconds from a beat that still count as PERFECT (generous for WebGL audio latency).")]
+        public float perfectWindow = 0.09f;
+        [Tooltip("Extra string tension per PERFECT grab.")]
+        public float perfectTensionBonus = 0.02f;
+
+        /// <summary>A sequence was fully grabbed (fires before the success shine).</summary>
+        public event Action SequenceCompleted;
+        /// <summary>The held caps were let go after a success (they fly off now).</summary>
+        public event Action SequenceCleared;
+
+        public int Perfects { get; private set; }
+
         public event Action<Balloon> BalloonPopped;
         public event Action<Balloon> BalloonGrabbed;
         public event Action<Balloon> BalloonSpawned;
@@ -172,6 +187,11 @@ namespace Puppet.Prototype
             resistClip = ProceduralAudio.Blip(330f, 0.25f, 0.18f);
             swapClip = ProceduralAudio.Arpeggio(990f, 0.2f);
             snapClip = ProceduralAudio.Pop(1f);
+
+            // Held keys play a sustained chord. Added at runtime so existing scenes get it too.
+            var music = GetComponent<HoldMusic>();
+            if (music == null) music = gameObject.AddComponent<HoldMusic>();
+            if (music.game == null) music.game = this;
         }
 
         // ---------- Input edges ----------
@@ -268,8 +288,14 @@ namespace Puppet.Prototype
 
         void ReleaseHeld()
         {
+            bool any = false;
             foreach (var b in balloons)
-                if (b.state == BalloonState.Held) b.state = BalloonState.Released;
+            {
+                if (b.state != BalloonState.Held) continue;
+                b.state = BalloonState.Released;
+                any = true;
+            }
+            if (any) SequenceCleared?.Invoke();
         }
 
         void Begin()
@@ -361,11 +387,20 @@ namespace Puppet.Prototype
                 case StepType.Swap:
                     if (Pressed(cur.key))
                     {
+                        // PERFECT = landed close to any beat.
+                        double offBeat = Math.Abs(beat - Math.Round(beat)) * (60.0 / bpm);
+                        cur.perfect = offBeat <= perfectWindow;
+                        if (cur.perfect)
+                        {
+                            Perfects++;
+                            Tension = Mathf.Min(0.99f, Tension + perfectTensionBonus); // snapping only on completion
+                        }
+
                         cur.state = BalloonState.Held;
-                        sfx.pitch = 1f + stepIndex * 0.1f;
-                        sfx.PlayOneShot(grabClip);
+                        sfx.pitch = 1f;
+                        sfx.PlayOneShot(grabClip, 0.4f);
                         BalloonGrabbed?.Invoke(cur);
-                        GameEvents.Raise(Judgement.Good);
+                        GameEvents.Raise(cur.perfect ? Judgement.Perfect : Judgement.Good);
                         Advance(beat);
                     }
                     else if (beat >= cur.popBeat)
@@ -407,8 +442,8 @@ namespace Puppet.Prototype
             // Sequence complete.
             Completed++;
             firstSequenceOfStage = false;
-            sfx.pitch = 1f;
-            sfx.PlayOneShot(successClip);
+            // The held chord swells instead of a separate jingle (HoldMusic).
+            SequenceCompleted?.Invoke();
             GameEvents.Raise(Judgement.Perfect);
             Tension = Mathf.Clamp01(Tension + Stage.gainPerSuccess);
             successEndBeat = beat + successShineBeats;
