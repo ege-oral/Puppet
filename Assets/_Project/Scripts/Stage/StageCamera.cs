@@ -105,6 +105,7 @@ namespace Puppet.Apartment
         {
             UpdateWalkFocus(snap: false);
             UpdateBounds();
+            UnstickConfined();
         }
 
         /// <summary>Blend to the task framing: Edmund's feet at <paramref name="feet"/>.</summary>
@@ -159,7 +160,32 @@ namespace Puppet.Apartment
                 pos.x = lo > hi ? (set.WorldMinX + set.WorldMaxX) * 0.5f : Mathf.Clamp(pos.x, lo, hi);
             }
             walkCam.ForceCameraPosition(pos, walkCam.transform.rotation);
+            // ForceCameraPosition doesn't reach the confiner's own memory of last frame's position
+            // (it was warped along with Edmund and can sit far outside the new set). Start clean.
+            walkCam.PreviousStateIsValid = false;
         }
+
+        /// <summary>
+        /// Safety net for the confiner's "slowing distance": it limits each move by how close the
+        /// camera was to the edge last frame, and from outside the bounds that works out to no movement
+        /// at all, every frame. The camera then freezes outside the set and stops following Edmund.
+        /// If a live camera is ever found outside its bounds, drop its history so it re-enters at once.
+        /// </summary>
+        void UnstickConfined()
+        {
+            if (set == null) return;
+            foreach (var (cam, composer, _) in confined)
+            {
+                if (cam == null || !CinemachineCore.IsLive(cam)) continue;
+                float halfW = HalfWidth(cam, composer);
+                float lo = set.WorldMinX + halfW, hi = set.WorldMaxX - halfW;
+                if (lo > hi) continue;
+                float x = cam.State.GetCorrectedPosition().x;
+                if (x < lo - OutsideTolerance || x > hi + OutsideTolerance) cam.PreviousStateIsValid = false;
+            }
+        }
+
+        const float OutsideTolerance = 0.25f;
 
         /// <summary>Half the visible width at the walk plane, for this camera's lens.</summary>
         static float HalfWidth(CinemachineCamera cam, CinemachinePositionComposer composer)
