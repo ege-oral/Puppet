@@ -110,6 +110,14 @@ namespace Puppet.Prototype
             slump = 1f;
         }
 
+        /// <summary>A point along a story string (0 bronze, 1 silver, 2 gold): t = 0 at the puppet, 1 at the bar.</summary>
+        public Vector3 StoryStringPoint(int index, float t)
+        {
+            int s = CutOrder[Mathf.Clamp(index, 0, CutOrder.Length - 1)];
+            Vector3 low = s < 4 ? tips[s].position : headTip.position;
+            return Vector3.Lerp(low, anchors[s].position, t);
+        }
+
         void OnJudged(Judgement j)
         {
             if (j == Judgement.Perfect) bounce = 1f;

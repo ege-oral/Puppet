@@ -47,7 +47,7 @@ namespace Puppet.Apartment
         Coroutine performing;
         Vector3 accordionBase;
         Transform accordionSeen;
-        bool upWasDown, escWasDown;
+        bool upWasDown, escWasDown, shownByMe;
         HoldMusic music;
         Text coinText;
         RectTransform coinHud;
@@ -79,8 +79,8 @@ namespace Puppet.Apartment
             float spot = street.BuskingSpot.position.x;
             bool onStreet = walker.set == street;
             bool here = onStreet && !Playing && !PlayedToday && walker.inputEnabled && Mathf.Abs(x - spot) < triggerRange;
-            if (here) bubble.Show(edmund.transform, line, upKeyHint: true);
-            else if (onStreet && !Playing) bubble.Hide();
+            if (here) { bubble.Show(edmund.transform, line, upKeyHint: true); shownByMe = true; }
+            else if (shownByMe) { bubble.Hide(); shownByMe = false; }
 
             var kb = Keyboard.current;
             bool up = kb != null && kb.upArrowKey.isPressed;
@@ -116,6 +116,7 @@ namespace Puppet.Apartment
         {
             Playing = true;
             bubble.Hide();
+            shownByMe = false;
             walker.inputEnabled = false;
             walker.holdAtX = spot;
             stageCam.FrameTask(new Vector3(spot, 0f, 0f));

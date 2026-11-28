@@ -268,6 +268,15 @@ namespace Puppet.PrototypeEditor
             perform.bellows = bellows;
             perform.canvasRoot = (RectTransform)canvas.transform;
 
+            // Mortimer's pawnshop: buy the bronze scissors, snip the bronze string.
+            var shop = new GameObject("Street Shop").AddComponent<StreetShop>();
+            shop.walker = walker;
+            shop.edmund = rig;
+            shop.street = street;
+            shop.bubble = bubble;
+            shop.stageCam = stageCam;
+            shop.performance = perform;
+
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
             hand.rig = rig;

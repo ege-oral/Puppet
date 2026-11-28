@@ -26,6 +26,8 @@ namespace Puppet.Apartment
         public Transform BuskingSpot { get; private set; }
         /// <summary>The scissors in Mortimer's window (bronze, silver, gold), so they can disappear when bought.</summary>
         public Transform[] WindowScissors { get; private set; }
+        /// <summary>Old Mortimer's shop door (Mortimer leans out of it).</summary>
+        public Transform ShopDoor { get; private set; }
 
         void Reset()
         {
@@ -73,7 +75,7 @@ namespace Puppet.Apartment
                 Prims.Label(r, prices[i], new Vector3(x + 0.08f, 1.05f, 2.17f), 0.024f, new Color(0.15f, 0.1f, 0.08f));
             }
             Prims.PointLight(r, new Vector3(-10.4f, 1.9f, 1.6f), new Color(1f, 0.8f, 0.5f), 4f, 1.4f);
-            Door(r, "ShopDoor", -6.6f, new Color(0.15f, 0.25f, 0.2f));
+            ShopDoor = Door(r, "ShopDoor", -6.6f, new Color(0.15f, 0.25f, 0.2f));
 
             // ---- Busking square: crate, hat for coins, a gas lamp on each side ----
             BuskingSpot = new GameObject("BuskingSpot").transform;
