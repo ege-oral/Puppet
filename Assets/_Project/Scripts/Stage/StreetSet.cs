@@ -20,6 +20,7 @@ namespace Puppet.Apartment
         static readonly Color Silver = new(0.8f, 0.83f, 0.88f);
         static readonly Color Gold = new(1f, 0.8f, 0.3f);
         static readonly Color LampGlow = new(1f, 0.8f, 0.45f);
+        static readonly Color RoadPainted = new(0.23f, 0.17f, 0.13f);
 
         /// <summary>Where Edmund plays (the performance station goes here).</summary>
         [field: SerializeField, HideInInspector] public Transform BuskingSpot { get; private set; }
@@ -35,6 +36,12 @@ namespace Puppet.Apartment
         [field: SerializeField, HideInInspector] public Transform Mortimer { get; private set; }
         /// <summary>The contest judge, behind his table (Day 3 booth).</summary>
         [field: SerializeField, HideInInspector] public Transform Judge { get; private set; }
+        [Tooltip("The judge's drawing (Assets/_Game/Art/Characters/Judge.png); a box puppet when empty.")]
+        public Sprite judgeSprite;
+        [Header("Painted street (Deniz's style): two backdrops side by side + drawn props; boxes when empty")]
+        public Sprite streetSprite;
+        public Sprite streetRightSprite, boothSprite, posterSprite, hatSprite;
+        bool PaintedBackdrop => streetSprite != null && streetRightSprite != null;
         /// <summary>The judge stands behind the table here (local x).</summary>
         public float JudgeX => 10.1f;
         /// <summary>The contest poster (goes up on Day 2): the gold scissors are the prize.</summary>
@@ -55,31 +62,42 @@ namespace Puppet.Apartment
         {
             var r = transform;
 
-            // Street + building fronts (the "wall" is the row of facades).
-            Room(r, -14f, -5f, Cobble, ShopGreen);
-            Room(r, -5f, 6f, Cobble, Brick);
-            Room(r, 6f, 14f, Cobble, BrickDark);
-            SideWall(r, -14f);
-            SideWall(r, 14f);
+            bool painted = PaintedBackdrop;
+            if (painted) Backdrops(r);
+            else
+            {
+                // Street + building fronts (the "wall" is the row of facades).
+                Room(r, -14f, -5f, Cobble, ShopGreen);
+                Room(r, -5f, 6f, Cobble, Brick);
+                Room(r, 6f, 14f, Cobble, BrickDark);
+                SideWall(r, -14f);
+                SideWall(r, 14f);
+            }
             // Pavement kerb along the walk line.
             Prims.Box(r, "Kerb", new Vector3(0f, 0.04f, -0.9f), new Vector3(28f, 0.08f, 0.25f), new Color(0.45f, 0.43f, 0.42f));
             // Brick courses on the facades.
-            for (int i = 1; i < 7; i++)
+            for (int i = 1; i < 7 && !painted; i++)
                 Prims.Box(r, "Course", new Vector3(0.5f, i * 0.62f, 2.48f), new Vector3(11f, 0.03f, 0.02f), Prims.Shade(Brick, 0.75f));
 
             // ---- Old Mortimer's pawnshop: big shop window with the three scissors ----
-            Prims.Box(r, "ShopSign", new Vector3(-9.5f, 3.9f, 2.45f), new Vector3(4.2f, 0.6f, 0.08f), new Color(0.12f, 0.2f, 0.16f));
-            Prims.Label(r, "MORTIMER'S", new Vector3(-9.5f, 3.92f, 2.38f), 0.03f, Gold);
-            Prims.Box(r, "WindowFrame", new Vector3(-10.4f, 1.9f, 2.47f), new Vector3(3.4f, 2.2f, 0.06f), new Color(0.12f, 0.2f, 0.16f));
-            Prims.GlowBox(r, "WindowGlow", new Vector3(-10.4f, 1.9f, 2.44f), new Vector3(3.2f, 2.0f, 0.03f), new Color(0.95f, 0.8f, 0.5f));
-            Prims.Box(r, "Shelf", new Vector3(-10.4f, 1.35f, 2.3f), new Vector3(3.2f, 0.06f, 0.3f), new Color(0.35f, 0.22f, 0.14f));
-            Prims.Box(r, "Velvet", new Vector3(-10.4f, 1.4f, 2.28f), new Vector3(3.0f, 0.04f, 0.26f), new Color(0.45f, 0.08f, 0.12f));
+            // Painted: the shop with the striped awning (far left of the painting) and the green door
+            // next to it; the scissors and their tags sit in its painted window.
+            float windowX = painted ? -13.0f : -10.4f, doorX = painted ? -10.4f : -6.6f;
+            if (!painted)
+            {
+                Prims.Box(r, "ShopSign", new Vector3(-9.5f, 3.9f, 2.45f), new Vector3(4.2f, 0.6f, 0.08f), new Color(0.12f, 0.2f, 0.16f));
+                Prims.Label(r, "MORTIMER'S", new Vector3(-9.5f, 3.92f, 2.38f), 0.03f, Gold);
+                Prims.Box(r, "WindowFrame", new Vector3(-10.4f, 1.9f, 2.47f), new Vector3(3.4f, 2.2f, 0.06f), new Color(0.12f, 0.2f, 0.16f));
+                Prims.GlowBox(r, "WindowGlow", new Vector3(-10.4f, 1.9f, 2.44f), new Vector3(3.2f, 2.0f, 0.03f), new Color(0.95f, 0.8f, 0.5f));
+                Prims.Box(r, "Shelf", new Vector3(-10.4f, 1.35f, 2.3f), new Vector3(3.2f, 0.06f, 0.3f), new Color(0.35f, 0.22f, 0.14f));
+                Prims.Box(r, "Velvet", new Vector3(-10.4f, 1.4f, 2.28f), new Vector3(3.0f, 0.04f, 0.26f), new Color(0.45f, 0.08f, 0.12f));
+            }
             WindowScissors = new Transform[3];
             var colors = new[] { Bronze, Silver, Gold };
             var prices = new[] { "12", "999", "9999" };
             for (int i = 0; i < 3; i++)
             {
-                float x = -11.45f + i * 1.05f;
+                float x = windowX - 1.05f + i * 1.05f;
                 WindowScissors[i] = Scissors(r, $"Scissors {i}", new Vector3(x, 1.75f, 2.25f), colors[i]);
                 // Price tag: a coin + the number (signs are the one place we use text).
                 Prims.Box(r, "Tag", new Vector3(x, 1.05f, 2.2f), new Vector3(0.9f, 0.34f, 0.02f), new Color(0.95f, 0.9f, 0.78f));
@@ -87,28 +105,38 @@ namespace Puppet.Apartment
                     .localRotation = Quaternion.Euler(90f, 0f, 0f);
                 Prims.Label(r, prices[i], new Vector3(x + 0.08f, 1.05f, 2.17f), 0.024f, new Color(0.15f, 0.1f, 0.08f));
             }
-            Prims.PointLight(r, new Vector3(-10.4f, 1.9f, 1.6f), new Color(1f, 0.8f, 0.5f), 4f, 1.4f);
-            ShopDoor = Door(r, "ShopDoor", -6.6f, new Color(0.15f, 0.25f, 0.2f));
+            Prims.PointLight(r, new Vector3(windowX, 1.9f, 1.6f), new Color(1f, 0.8f, 0.5f), 4f, 1.4f);
+            ShopDoor = Door(r, "ShopDoor", doorX, new Color(0.15f, 0.25f, 0.2f));
+            if (painted) // the painted door is the door: keep only the glow (and Mortimer)
+                foreach (var n in new[] { "DoorFrame", "Door", "Knob" }) ShopDoor.Find(n)?.gameObject.SetActive(false);
             Mortimer = NpcPuppet.Mortimer(ShopDoor, new Vector3(0f, 0f, 1.9f));
 
             // ---- Busking square: crate, hat for coins, a gas lamp on each side ----
             BuskingSpot = new GameObject("BuskingSpot").transform;
             BuskingSpot.SetParent(r, false);
             BuskingSpot.localPosition = new Vector3(0.5f, 0f, 0f);
-            Prims.Box(r, "Crate", new Vector3(1.6f, 0.3f, 1.0f), new Vector3(0.7f, 0.6f, 0.6f), new Color(0.5f, 0.36f, 0.2f));
-            Prims.Box(r, "HatBrim", new Vector3(-0.6f, 0.03f, -0.4f), new Vector3(0.6f, 0.02f, 0.45f), new Color(0.12f, 0.1f, 0.1f), PrimitiveType.Cylinder);
-            Prims.Box(r, "HatCrown", new Vector3(-0.6f, 0.09f, -0.4f), new Vector3(0.38f, 0.05f, 0.3f), new Color(0.15f, 0.12f, 0.12f), PrimitiveType.Cylinder);
-            foreach (float x in new[] { -4f, 5f })
+            if (!painted) Prims.Box(r, "Crate", new Vector3(1.6f, 0.3f, 1.0f), new Vector3(0.7f, 0.6f, 0.6f), new Color(0.5f, 0.36f, 0.2f));
+            if (hatSprite != null) Place(r, "Hat", hatSprite, -0.6f, 0f, 0.55f, -0.4f, 15); // coins land in it
+            else
             {
-                Prims.Box(r, "LampPost", new Vector3(x, 1.7f, 1.8f), new Vector3(0.1f, 3.4f, 0.1f), new Color(0.12f, 0.12f, 0.13f));
-                Prims.GlowBox(r, "LampHead", new Vector3(x, 3.5f, 1.8f), new Vector3(0.35f, 0.45f, 0.35f), LampGlow);
+                Prims.Box(r, "HatBrim", new Vector3(-0.6f, 0.03f, -0.4f), new Vector3(0.6f, 0.02f, 0.45f), new Color(0.12f, 0.1f, 0.1f), PrimitiveType.Cylinder);
+                Prims.Box(r, "HatCrown", new Vector3(-0.6f, 0.09f, -0.4f), new Vector3(0.38f, 0.05f, 0.3f), new Color(0.15f, 0.12f, 0.12f), PrimitiveType.Cylinder);
+            }
+            // Gas lamps (painted ones are in the backdrops: just their light).
+            foreach (float x in painted ? new[] { -10.7f, -0.7f, 3.0f, 13.5f } : new[] { -4f, 5f })
+            {
+                if (!painted)
+                {
+                    Prims.Box(r, "LampPost", new Vector3(x, 1.7f, 1.8f), new Vector3(0.1f, 3.4f, 0.1f), new Color(0.12f, 0.12f, 0.13f));
+                    Prims.GlowBox(r, "LampHead", new Vector3(x, 3.5f, 1.8f), new Vector3(0.35f, 0.45f, 0.35f), LampGlow);
+                }
                 Prims.PointLight(r, new Vector3(x, 3.3f, 1.2f), LampGlow, 6f, 1.6f);
             }
             BuildPoster(r, 3.5f);
             BuildBooth(r, 8.6f);
 
             // Upstairs windows, a few lit.
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 6 && !painted; i++)
             {
                 float x = -3.5f + i * 2f;
                 bool lit = i % 3 != 1;
@@ -117,12 +145,22 @@ namespace Puppet.Apartment
             }
 
             // ---- Lane home (exit on the right) ----
+            if (!painted) LaneArch(r);
+
+            // ---- Close-up foreground ----
+            Foreground(r);
+        }
+
+        void LaneArch(Transform r)
+        {
             Prims.Box(r, "Arch", new Vector3(12.3f, 2.4f, 2.4f), new Vector3(2.4f, 0.4f, 0.4f), BrickDark);
             Prims.Box(r, "ArchPostL", new Vector3(11.2f, 1.1f, 2.4f), new Vector3(0.3f, 2.2f, 0.4f), BrickDark);
             Prims.Box(r, "ArchPostR", new Vector3(13.4f, 1.1f, 2.4f), new Vector3(0.3f, 2.2f, 0.4f), BrickDark);
             Prims.Box(r, "ArchDark", new Vector3(12.3f, 1.1f, 2.5f), new Vector3(1.9f, 2.2f, 0.05f), new Color(0.05f, 0.05f, 0.08f));
+        }
 
-            // ---- Close-up foreground ----
+        void Foreground(Transform r)
+        {
             var f = ForegroundRoot(r);
             Fore(f, "Barrel", new Vector3(-8.5f, 0.75f, ForeZ), new Vector3(1.1f, 1.0f, 1.1f), ForeDark, PrimitiveType.Cylinder);
             Fore(f, "SignBracket", new Vector3(-5.5f, 4.1f, ForeZ), new Vector3(1.4f, 0.08f, 0.08f), ForeDark);
@@ -147,6 +185,14 @@ namespace Puppet.Apartment
             ContestSpot.SetParent(r, false);
             ContestSpot.localPosition = new Vector3(x, 0f, 0f);
             var red = new Color(0.6f, 0.1f, 0.12f);
+            if (boothSprite != null) Place(b, "Booth", boothSprite, x + 0.75f, 0f, 4.4f, 2.2f, -30); // behind the judge and his table
+            else BoothBoxes(b, x, red);
+            BoothTable(b, red);
+            b.gameObject.SetActive(false);
+        }
+
+        void BoothBoxes(Transform b, float x, Color red)
+        {
             Prims.Box(b, "Carpet", new Vector3(x, 0.01f, 0.2f), new Vector3(2.2f, 0.02f, 1.6f), red);
             // Bunting arch over the carpet.
             Prims.Box(b, "ArchPostL", new Vector3(x - 1.2f, 1.6f, 1.4f), new Vector3(0.08f, 3.2f, 0.08f), new Color(0.35f, 0.24f, 0.14f));
@@ -156,6 +202,10 @@ namespace Puppet.Apartment
             for (int i = 0; i < 7; i++)
                 Prims.Box(b, "Flag", new Vector3(x - 0.9f + i * 0.5f, 2.95f, 1.4f), new Vector3(0.22f, 0.25f, 0.02f), flagColors[i % 3])
                     .localRotation = Quaternion.Euler(0f, 0f, 45f);
+        }
+
+        void BoothTable(Transform b, Color red)
+        {
             // The judge's table, a cushion, the prize.
             float tx = JudgeX - 0.1f;
             Prims.Box(b, "Table", new Vector3(tx, 0.85f, 1.2f), new Vector3(1.6f, 0.08f, 0.8f), new Color(0.4f, 0.26f, 0.15f));
@@ -166,8 +216,25 @@ namespace Puppet.Apartment
             // The prize is showy: a big gold bow on the handles.
             Prims.Box(PrizeScissors, "Bow", new Vector3(0f, -0.3f, -0.03f), new Vector3(0.3f, 0.1f, 0.02f), new Color(1f, 0.9f, 0.5f));
             Prims.Box(b, "Bell", new Vector3(tx + 0.5f, 0.98f, 1.1f), new Vector3(0.14f, 0.14f, 0.14f), Gold, PrimitiveType.Sphere);
-            Judge = NpcPuppet.Judge(b, new Vector3(JudgeX, 0f, 1.75f));
-            b.gameObject.SetActive(false);
+            Judge = judgeSprite != null ? JudgeSprite(b, new Vector3(JudgeX, 0f, 1.75f)) : NpcPuppet.Judge(b, new Vector3(JudgeX, 0f, 1.75f));
+        }
+
+        // String columns at the top edge of the judge drawing (px, 1024 wide), carried on up into the dark.
+        static readonly float[] JudgeStrings = { 290f, 394.5f, 585f, 665f, 746.5f };
+
+        /// <summary>The judge from the drawing (same scale as Deniz's coworkers), behind his table.</summary>
+        Transform JudgeSprite(Transform parent, Vector3 pos)
+        {
+            const float ppu = 545f; // like the office coworkers: a 1536 px canvas -> 2.8 units
+            var root = new GameObject("The Judge").transform;
+            root.SetParent(parent, false);
+            root.localPosition = pos;
+            float h = judgeSprite.rect.height / ppu, w = judgeSprite.rect.width / ppu;
+            InkArt.Add("Puppet", root, judgeSprite, new Vector3(0f, h * 0.5f, 0f), -15)
+                .transform.localScale = Vector3.one * (judgeSprite.pixelsPerUnit / ppu);
+            foreach (float px in JudgeStrings)
+                Prims.Box(root, "String", new Vector3((px / judgeSprite.rect.width - 0.5f) * w, h + 2.5f, 0.02f), new Vector3(0.012f, 5f, 0.012f), new Color(0.4f, 0.24f, 0.18f));
+            return root;
         }
 
         // GRAND CONTEST poster: the gold prize scissors (a showy pair, not the window ones) + the entry fee.
@@ -180,6 +247,18 @@ namespace Puppet.Apartment
             ContestPoster = p;
             var paper = new Color(0.93f, 0.85f, 0.62f);
             var ink = new Color(0.25f, 0.1f, 0.08f);
+            if (posterSprite != null)
+            {
+                // The drawn poster (gold scissors on it); the words go on its blank banners.
+                Place(p, "Poster", posterSprite, 0f, -0.875f, 1.75f, 0f, -28);
+                Prims.Label(p, "GRAND CONTEST", new Vector3(0f, 0.56f, -0.03f), 0.01f, ink);
+                Prims.Label(p, "WEDNESDAY", new Vector3(0f, -0.4f, -0.03f), 0.0085f, ink);
+                Prims.Box(p, "FeeCoin", new Vector3(-0.2f, -0.56f, -0.03f), new Vector3(0.12f, 0.01f, 0.12f), Gold, PrimitiveType.Cylinder)
+                    .localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Prims.Label(p, "25", new Vector3(0.08f, -0.56f, -0.03f), 0.011f, ink);
+                p.gameObject.SetActive(false);
+                return;
+            }
             Prims.Box(p, "Edge", new Vector3(0f, 0f, 0.01f), new Vector3(1.3f, 1.75f, 0.01f), new Color(0.3f, 0.2f, 0.12f));
             Prims.GlowBox(p, "Paper", Vector3.zero, new Vector3(1.2f, 1.65f, 0.01f), paper);
             Prims.GlowBox(p, "Band", new Vector3(0f, 0.6f, -0.01f), new Vector3(1.2f, 0.32f, 0.005f), new Color(0.6f, 0.12f, 0.1f));
@@ -196,6 +275,35 @@ namespace Puppet.Apartment
                 .localRotation = Quaternion.Euler(90f, 0f, 0f);
             Prims.Label(p, "25", new Vector3(0.08f, -0.66f, -0.02f), 0.012f, ink);
             p.gameObject.SetActive(false);
+        }
+
+        // ---------- Painted street ----------
+
+        /// <summary>A drawing standing on y = bottom (local), scaled to the given height.</summary>
+        static SpriteRenderer Place(Transform r, string name, Sprite sp, float x, float bottom, float height, float z, int order)
+        {
+            float k = height / (sp.rect.height / sp.pixelsPerUnit);
+            var sr = InkArt.Add(name, r, sp, new Vector3(x, bottom + height * 0.5f, z), order);
+            sr.transform.localScale = Vector3.one * k;
+            return sr;
+        }
+
+        // The two street paintings side by side (-14.5..0..14.5); their pavement line (row 627 of 941)
+        // sits on the floor, the road below it hides under the real cobbles.
+        void Backdrops(Transform r)
+        {
+            const float w = 14.5f, pavementRow = 627f;
+            foreach (var (sp, cx, name) in new[] { (streetSprite, -w * 0.5f, "StreetLeft"), (streetRightSprite, w * 0.5f, "StreetRight") })
+            {
+                float k = w / (sp.rect.width / sp.pixelsPerUnit);
+                float h = sp.rect.height / sp.pixelsPerUnit * k;
+                float bottom = -(sp.rect.height - pavementRow) / sp.rect.height * h;
+                var sr = InkArt.Add(name, r, sp, new Vector3(cx, bottom + h * 0.5f, 2.56f), -40);
+                sr.transform.localScale = Vector3.one * k;
+            }
+            Prims.GlowBox(r, "Floor", new Vector3(0f, -0.05f, -1f), new Vector3(29f, 0.1f, 12f), RoadPainted); // unlit: the painted road's colour
+            Wing(r, -14.5f);
+            Wing(r, 14.5f);
         }
 
         // A pair of scissors made of boxes: two crossed blades and two ring handles.

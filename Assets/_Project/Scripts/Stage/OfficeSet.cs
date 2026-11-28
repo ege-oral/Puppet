@@ -56,6 +56,10 @@ namespace Puppet.Apartment
         public Sprite grimsbySprite;
         [Tooltip("Deniz's coworker puppets (1024x1536 canvases, strings drawn to the top edge).")]
         public List<Sprite> coworkerSprites = new();
+        [Tooltip("Grimsby's computer (Assets/_Game/Art/Props/Prop_ManagerMonitor.png); a box when empty.")]
+        public Sprite monitorSprite;
+        [Tooltip("The glass partition between the open office and Grimsby's corner (Prop_OfficePartition.png).")]
+        public Sprite partitionSprite;
         [Tooltip("Grimsby's corner reuses the office wallpaper, warmer and darker.")]
         public Color grimsbyWallTint = new(0.8f, 0.62f, 0.52f);
         /// <summary>The painted safe in front of the box cabinet: it fades out as the cabinet opens.</summary>
@@ -96,9 +100,19 @@ namespace Puppet.Apartment
 
         void PaintedDecor(Transform r)
         {
-            SideWall(r, -14f);
-            SideWall(r, 14f);
-            Divider(r, 6f, new Color(0.3f, 0.22f, 0.15f));
+            Wing(r, -14f);
+            Wing(r, 14f);
+            if (partitionSprite != null)
+            {
+                // The glass partition into Grimsby's corner (the dark close post stays: it sells the depth).
+                const float pw = 2.4f;
+                float k = pw / (partitionSprite.rect.width / partitionSprite.pixelsPerUnit);
+                float ph = partitionSprite.rect.height / partitionSprite.pixelsPerUnit * k;
+                var part = InkArt.Add("Partition", r, partitionSprite, new Vector3(6f, ph * 0.5f, 2.4f), -29);
+                part.transform.localScale = Vector3.one * k;
+                Prims.Box(r, "PostFront", new Vector3(6f, WallH * 0.5f, -1.4f), new Vector3(0.3f, WallH + 1f, 0.3f), new Color(0.1f, 0.08f, 0.06f));
+            }
+            else Divider(r, 6f, new Color(0.3f, 0.22f, 0.15f));
 
             // Painted floorboards along the whole office (unlit: Deniz's colours).
             var floor = Prims.Box(r, "PaintedFloor", new Vector3(0f, -0.05f, -1f), new Vector3(28f, 0.1f, 12f), Color.white);
@@ -154,6 +168,7 @@ namespace Puppet.Apartment
 
         // String columns at the top edge of the coworker canvases (px, 1024 wide).
         static readonly float[] CoworkerStrings = { 250f, 414f, 514f, 621f, 765f };
+        static readonly float[] Coworker3Strings = { 294.5f, 405f, 520.5f, 619f, 727f };
         const float CharacterPpu = 545f;
 
         void Coworker(Transform r, Sprite sp, Vector3 pos, int i)
@@ -165,7 +180,7 @@ namespace Puppet.Apartment
             var sr = InkArt.Add("Puppet", root, sp, new Vector3(0f, h * 0.5f, 0f), -15);
             sr.transform.localScale = Vector3.one * (sp.pixelsPerUnit / CharacterPpu); // Deniz's import stays as it is
             // Extend the painted strings up into the dark.
-            foreach (float px in CoworkerStrings)
+            foreach (float px in sp.name == "Coworker3" ? Coworker3Strings : CoworkerStrings)
                 Prims.Box(root, "String", new Vector3((px / sp.rect.width - 0.5f) * w, h + 2.5f, 0.02f), new Vector3(0.012f, 5f, 0.012f), new Color(0.55f, 0.47f, 0.36f));
         }
 
@@ -254,9 +269,19 @@ namespace Puppet.Apartment
             AwayHat.gameObject.SetActive(false);
             // Grimsby's own computer (box until there's art), on the right of his desk.
             ComputerSpot = Spot(r, "ComputerSpot", 11.0f);
-            Prims.Box(r, "GMonitor", new Vector3(11.0f, 1.2f + lift, 1.7f), new Vector3(0.8f, 0.55f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
-            Prims.GlowBox(r, "GScreen", new Vector3(11.0f, 1.2f + lift, 1.65f), new Vector3(0.7f, 0.45f, 0.02f), new Color(0.2f, 0.35f, 0.75f));
-            Prims.Box(r, "GStand", new Vector3(11.0f, 0.95f + lift, 1.75f), new Vector3(0.08f, 0.2f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
+            if (paintedLook && monitorSprite != null)
+            {
+                // The drawn beige computer standing on his desk.
+                const float monH = 1.05f;
+                var mon = InkArt.Add("GMonitor", r, monitorSprite, new Vector3(11.0f, 0.86f + lift + monH * 0.5f, 1.3f), -19);
+                mon.transform.localScale = Vector3.one * (monH / (monitorSprite.rect.height / monitorSprite.pixelsPerUnit));
+            }
+            else
+            {
+                Prims.Box(r, "GMonitor", new Vector3(11.0f, 1.2f + lift, 1.7f), new Vector3(0.8f, 0.55f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
+                Prims.GlowBox(r, "GScreen", new Vector3(11.0f, 1.2f + lift, 1.65f), new Vector3(0.7f, 0.45f, 0.02f), new Color(0.2f, 0.35f, 0.75f));
+                Prims.Box(r, "GStand", new Vector3(11.0f, 0.95f + lift, 1.75f), new Vector3(0.08f, 0.2f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
+            }
             Prims.Box(r, "Nameplate", new Vector3(10f, 0.95f, 0.88f), new Vector3(0.9f, 0.16f, 0.04f), new Color(0.85f, 0.7f, 0.3f));
             Prims.Label(r, "T. GRIMSBY", new Vector3(10f, 0.95f, 0.85f), 0.012f, new Color(0.2f, 0.12f, 0.05f));
 

@@ -40,6 +40,11 @@ namespace Puppet.Apartment
         [SerializeField, HideInInspector] List<SpriteRenderer> paintedRenderers = new();
         [SerializeField, HideInInspector] SpriteRenderer paintedWindow;
         [SerializeField, HideInInspector] Renderer paintedFloorRenderer;
+        [Tooltip("Drawn props (Assets/_Game/Art/Props): the calendar, and the bed in two layers (frame + blanket).")]
+        public Sprite calendarSprite;
+        public Sprite bedBackSprite, bedBlanketSprite;
+        [SerializeField, HideInInspector] SpriteRenderer blanket;
+        [SerializeField, HideInInspector] float blanketBaseY;
 
         /// <summary>The set was built from the painted layers (not boxes).</summary>
         public bool IsPainted => paintedRenderers.Count > 0;
@@ -65,6 +70,24 @@ namespace Puppet.Apartment
             if (paintedWindow != null) paintedWindow.color = night ? nightWindowTint : Color.white;
             if (paintedFloorRenderer != null) paintedFloorRenderer.sharedMaterial.SetColor("_BaseColor", night ? nightTint : Color.white);
             if (moonBeam != null) moonBeam.enabled = night;
+            foreach (var st in GetComponentsInChildren<Station>(true))
+                foreach (var sr in st.PaintedRenderers) if (sr != null) sr.color = night ? nightTint : Color.white;
+            ShowBlanket(blanketShown);
+        }
+
+        float blanketShown;
+
+        /// <summary>Bedtime: the blanket comes up over Edmund (0 = hidden, 1 = tucked in).</summary>
+        public void ShowBlanket(float amount)
+        {
+            blanketShown = amount;
+            if (blanket == null) return;
+            var c = night ? nightTint : Color.white;
+            c.a = Mathf.Clamp01(amount);
+            blanket.color = c;
+            var p = blanket.transform.localPosition;
+            p.y = blanketBaseY + Mathf.SmoothStep(0f, 1f, amount) * 0.3f; // pulled up to his chest
+            blanket.transform.localPosition = p;
         }
         [SerializeField, HideInInspector] TextMesh calendarDay, calendarNumber;
 
@@ -112,17 +135,21 @@ namespace Puppet.Apartment
             var r = transform;
             paintedRenderers.Clear();
 
-            // Bathroom stays a box room (no painted bathroom yet: the shower station builds itself).
-            Room(r, -13f, -6.5f, new Color(0.6f, 0.62f, 0.6f), new Color(0.78f, 0.8f, 0.78f));
-            SideWall(r, -13f);
-            SideWall(r, 17f);
-            Divider(r, -6.5f, new Color(0.45f, 0.33f, 0.25f));
-            // The rest is one painted room; keep only the dark close posts (they sell the parallax).
+            // One painted room end to end (the bathroom behind its own door on the left); dark theatre
+            // wings at both ends; keep only the dark close posts (they sell the parallax).
+            bool bathDoor = P("BathDoor") != null;
+            if (!bathDoor)
+            {
+                Room(r, -13f, -6.5f, new Color(0.6f, 0.62f, 0.6f), new Color(0.78f, 0.8f, 0.78f));
+                Divider(r, -6.5f, new Color(0.45f, 0.33f, 0.25f));
+            }
+            foreach (float x in new[] { -13f, 17f })
+                Prims.GlowBox(r, "Wing", new Vector3(x, WallH * 0.5f, 1.5f), new Vector3(0.2f, WallH + 1f, 2.6f), new Color(0.06f, 0.045f, 0.04f)); // unlit: stays dark
             foreach (float x in new[] { 1.8f, 10f })
                 Prims.Box(r, "PostFront", new Vector3(x, WallH * 0.5f, -1.4f), new Vector3(0.3f, WallH + 1f, 0.3f), new Color(0.16f, 0.12f, 0.09f));
 
             // Painted floorboards on the real floor (unlit: Deniz's colours).
-            float x0 = -6.5f, x1 = 17f, w = x1 - x0;
+            float x0 = bathDoor ? -13f : -6.5f, x1 = 17f, w = x1 - x0;
             var floor = Prims.Box(r, "PaintedFloor", new Vector3((x0 + x1) * 0.5f, -0.05f, -1f), new Vector3(w, 0.1f, 12f), Color.white);
             var fr = floor.GetComponent<Renderer>();
             var fm = new Material(Prims.Glow(Color.white)) { name = "Painted Floor" };
@@ -139,8 +166,28 @@ namespace Puppet.Apartment
             wall.size = new Vector2(w, WallH);
 
             // Bedroom: nightstand overlapping the bed's cut-off left edge; window; plants and pictures.
-            Stand(r, "Bed", -2.8f, 340, 692, 1.6f, -22);
-            Stand(r, "Nightstand", -4.15f, 296, 652, 1.3f, -21);
+            if (bedBackSprite != null)
+            {
+                // The drawn bed in two layers: the frame behind Edmund, the blanket in front of him (bedtime).
+                const float bedW = 3.0f, bedX = -2.5f;
+                float k = bedW / (bedBackSprite.rect.width / bedBackSprite.pixelsPerUnit);
+                float bedH = bedBackSprite.rect.height / bedBackSprite.pixelsPerUnit * k;
+                var bed = InkArt.Add("Bed", r, bedBackSprite, new Vector3(bedX, bedH * 0.5f, 1.6f), -22);
+                bed.transform.localScale = Vector3.one * k;
+                paintedRenderers.Add(bed);
+                if (bedBlanketSprite != null)
+                {
+                    blanketBaseY = bedH * 0.5f;
+                    blanket = InkArt.Add("Blanket", r, bedBlanketSprite, new Vector3(bedX, blanketBaseY, -0.35f), 15, new Color(1f, 1f, 1f, 0f));
+                    blanket.transform.localScale = Vector3.one * k;
+                }
+                Stand(r, "Nightstand", -4.75f, 296, 652, 1.3f, -21);
+            }
+            else
+            {
+                Stand(r, "Bed", -2.8f, 340, 692, 1.6f, -22);
+                Stand(r, "Nightstand", -4.15f, 296, 652, 1.3f, -21);
+            }
             paintedWindow = Hung(r, "Window", 0.2f, 50, 505, 2.5f, -30);
             Hung(r, "PlantShelf", -4.4f, 34, 336, 2.5f, -30);
             Hung(r, "Frames", -2.3f, 172, 348, 2.5f, -30);
@@ -151,7 +198,8 @@ namespace Puppet.Apartment
             Hung(r, "Lamp", 5.6f, 0, 134, 2.0f, -25);
 
             // Living room: coat on its hooks, the front door (exit, far right).
-            Hung(r, "Coat", 11.3f, 186, 514, 2.5f, -30);
+            if (P("CoatRack") != null) Hung(r, "CoatRack", 11.0f, 176, 518, 2.5f, -30);
+            else Hung(r, "Coat", 11.3f, 186, 514, 2.5f, -30);
             FrontDoor = new GameObject("FrontDoor").transform;
             FrontDoor.SetParent(r, false);
             FrontDoor.localPosition = new Vector3(15.9f, 0f, 0f);
@@ -169,14 +217,35 @@ namespace Puppet.Apartment
             moonBeam.enabled = false;
 
             // Calendar (MON 1...), on the kitchen wall by the door frame.
-            Prims.Box(r, "Calendar", new Vector3(2.6f, 2.5f, 2.47f), new Vector3(0.7f, 0.8f, 0.02f), new Color(0.95f, 0.92f, 0.85f));
-            calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.65f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
-            calendarNumber = Prims.Label(r, "1", new Vector3(2.6f, 2.35f, 2.44f), 0.05f, Color.black);
+            if (calendarSprite != null)
+            {
+                // The drawn tear-off calendar; the day is written on its blank sheet.
+                const float calH = 1.0f;
+                var cal = InkArt.Add("Calendar", r, calendarSprite, new Vector3(2.6f, 2.5f, 2.47f), -29);
+                cal.transform.localScale = Vector3.one * (calH / (calendarSprite.rect.height / calendarSprite.pixelsPerUnit));
+                paintedRenderers.Add(cal);
+                calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.5f, 2.44f), 0.026f, new Color(0.7f, 0.12f, 0.1f));
+                calendarNumber = Prims.Label(r, "1", new Vector3(2.6f, 2.2f, 2.44f), 0.05f, new Color(0.16f, 0.11f, 0.09f));
+            }
+            else
+            {
+                Prims.Box(r, "Calendar", new Vector3(2.6f, 2.5f, 2.47f), new Vector3(0.7f, 0.8f, 0.02f), new Color(0.95f, 0.92f, 0.85f));
+                calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.65f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
+                calendarNumber = Prims.Label(r, "1", new Vector3(2.6f, 2.35f, 2.44f), 0.05f, Color.black);
+            }
 
-            // Bathroom bits (boxes, like before).
-            Prims.Box(r, "Mirror", new Vector3(-7.8f, 2.2f, 2.47f), new Vector3(0.7f, 0.9f, 0.03f), new Color(0.75f, 0.85f, 0.9f));
-            Prims.Box(r, "Sink", new Vector3(-7.8f, 0.85f, 2.2f), new Vector3(0.7f, 0.15f, 0.5f), Color.white);
-            Prims.Box(r, "SinkLeg", new Vector3(-7.8f, 0.4f, 2.3f), new Vector3(0.15f, 0.8f, 0.15f), new Color(0.9f, 0.9f, 0.88f));
+            if (bathDoor)
+            {
+                // Bathroom: its door (the wall between it and the bedroom) and a mirror.
+                Hung(r, "BathDoor", -6.5f, 128, 634, 2.45f, -25);
+                Hung(r, "Mirror", -7.9f, 144, 436, 2.5f, -30);
+            }
+            else
+            {
+                Prims.Box(r, "Mirror", new Vector3(-7.8f, 2.2f, 2.47f), new Vector3(0.7f, 0.9f, 0.03f), new Color(0.75f, 0.85f, 0.9f));
+                Prims.Box(r, "Sink", new Vector3(-7.8f, 0.85f, 2.2f), new Vector3(0.7f, 0.15f, 0.5f), Color.white);
+                Prims.Box(r, "SinkLeg", new Vector3(-7.8f, 0.4f, 2.3f), new Vector3(0.15f, 0.8f, 0.15f), new Color(0.9f, 0.9f, 0.88f));
+            }
 
             Foreground(r);
         }

@@ -73,6 +73,12 @@ namespace Puppet.PrototypeEditor
 
             // The evening street: Mortimer's pawnshop, the busking spot. Leaving it ends the day.
             var street = new GameObject("Set: Street").AddComponent<StreetSet>();
+            street.judgeSprite = LoadSprite("Assets/_Game/Art/Characters/Judge.png");
+            street.streetSprite = LoadSprite("Assets/_Game/Art/Backgrounds/BG_Street.png");
+            street.streetRightSprite = LoadSprite("Assets/_Game/Art/Backgrounds/BG_StreetRight.png");
+            street.boothSprite = LoadSprite(PropsDir + "Prop_ContestBooth.png");
+            street.posterSprite = LoadSprite(PropsDir + "Prop_ContestPoster.png");
+            street.hatSprite = LoadSprite(PropsDir + "Prop_HatCoins.png");
             street.transform.position = new Vector3(120f, 0f, 0f);
             street.minX = -14f;
             street.maxX = 14f;
@@ -89,6 +95,10 @@ namespace Puppet.PrototypeEditor
 
             // The finale: a bare puppet-theatre stage (the hand drops him here after the gold cut).
             var finaleSet = new GameObject("Set: Finale").AddComponent<FinaleSet>();
+            finaleSet.theatreSprite = LoadSprite("Assets/_Game/Art/Backgrounds/BG_Theatre.png");
+            finaleSet.curtainLSprite = LoadSprite(PropsDir + "Theatre_CurtainL.png");
+            finaleSet.curtainRSprite = LoadSprite(PropsDir + "Theatre_CurtainR.png");
+            finaleSet.valanceSprite = LoadSprite(PropsDir + "Theatre_Valance.png");
             finaleSet.transform.position = new Vector3(200f, 0f, 0f);
             finaleSet.minX = -4f;
             finaleSet.maxX = 52f;
@@ -207,7 +217,7 @@ namespace Puppet.PrototypeEditor
                 new TaskSpec { name = "Pour coffee", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false },
                 new TaskSpec { name = "Mop up coffee", length = 4, cursedIndices = new[] { 1 }, beatsPerBalloon = 2f, waitForRelease = false });
 
-            var breakfast = MakeStation(set.transform, "Breakfast", StationKind.Breakfast, 6.6f, "Laughing", k, new TaskSpec
+            var breakfast = MakeStation(set.transform, "Breakfast", StationKind.Breakfast, 7.4f, "Laughing", k, new TaskSpec
             {
                 name = "Crack eggs", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false,
             });
@@ -263,6 +273,19 @@ namespace Puppet.PrototypeEditor
             director.cam = cam;
             routine.director = director;
             routine.view = view;
+
+            // Day title cards (Deniz's signs), full screen on black at the start of each day.
+            var cardGo = new GameObject("Day Card", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            var cardRect = (RectTransform)cardGo.transform;
+            cardRect.SetParent(canvas.transform, false);
+            cardRect.anchorMin = Vector2.zero;
+            cardRect.anchorMax = Vector2.one;
+            cardRect.offsetMin = cardRect.offsetMax = Vector2.zero;
+            cardGo.GetComponent<UnityEngine.UI.Image>().enabled = false; // shown by DayCard at Play
+            var dayCard = cardGo.AddComponent<DayCard>();
+            dayCard.director = director;
+            foreach (var n in new[] { "UI_Day1", "UI_Day2", "UI_Day3" })
+                dayCard.cards.Add(LoadSprite("Assets/_Game/Art/UI/" + n + ".png"));
 
             // Busking on the street: bellows (Space) + melody, coins into the hat.
             var bellowsGo = new GameObject("Bellows");
@@ -422,8 +445,15 @@ namespace Puppet.PrototypeEditor
 
         const string PaintedDir = "Assets/_Project/Art/Painted/";
 
-        static void AssignPaintedApartment(ApartmentSet set) =>
+        const string PropsDir = "Assets/_Game/Art/Props/";
+
+        static void AssignPaintedApartment(ApartmentSet set)
+        {
             ImportPainted("Apartment", 137f, set.paintedSprites, f => set.paintedFloor = f);
+            set.calendarSprite = LoadSprite(PropsDir + "Prop_Calendar.png");
+            set.bedBackSprite = LoadSprite(PropsDir + "Prop_BedBack.png");
+            set.bedBlanketSprite = LoadSprite(PropsDir + "Prop_BedBlanket.png");
+        }
 
         /// <summary>Office: the open-plan layers, Grimsby's furniture, and Deniz's Boss + coworker drawings.</summary>
         static void AssignPaintedOffice(OfficeSet set)
@@ -431,10 +461,15 @@ namespace Puppet.PrototypeEditor
             ImportPainted("Office", 131.7f, set.paintedSprites, f => set.paintedFloor = f);
             ImportPainted("Manager", 182.7f, set.managerSprites, null);
             set.grimsbySprite = LoadSprite("Assets/_Game/Art/Characters/Boss.png");
+            set.monitorSprite = LoadSprite(PropsDir + "Prop_ManagerMonitor.png");
             set.coworkerSprites.Clear();
-            foreach (var n in new[] { "Coworker1", "Coworker", "Coworker2" })
+            set.partitionSprite = LoadSprite(PropsDir + "Prop_OfficePartition.png");
+            // Three desks: Coworker1, Coworker2, then Coworker3 once it's drawn (Coworker1 again until then).
+            // (The old Edmund-looking "Coworker.png" is not used any more.)
+            foreach (var n in new[] { "Coworker1", "Coworker2", "Coworker3" })
             {
                 var sp = LoadSprite("Assets/_Game/Art/Characters/" + n + ".png");
+                if (sp == null && n == "Coworker3") sp = LoadSprite("Assets/_Game/Art/Characters/Coworker1.png");
                 if (sp != null) set.coworkerSprites.Add(sp);
             }
         }
@@ -501,6 +536,20 @@ namespace Puppet.PrototypeEditor
             s.task = task;
             s.triggerRange = 1.1f;
             s.line = Lines[kind];
+            // Drawn props (Deniz's style); the station falls back to boxes without them.
+            (string file, float height) art = kind switch
+            {
+                StationKind.Shower => ("Prop_Shower", 4.6f),
+                StationKind.Breakfast => ("Prop_Stove", 2.7f),
+                StationKind.Accordion => ("Prop_AccordionChair", 2.35f),
+                _ => (null, 0f),
+            };
+            if (art.file != null)
+            {
+                s.paintedSprite = LoadSprite(PropsDir + art.file + ".png");
+                s.paintedHeight = art.height;
+                if (kind == StationKind.Accordion) s.paintedPieceSprite = LoadSprite(PropsDir + "Prop_Accordion.png");
+            }
             s.todoName = kind switch
             {
                 StationKind.Shower => "shower",

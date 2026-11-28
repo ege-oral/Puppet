@@ -156,6 +156,9 @@ namespace Puppet.Apartment
         {
             walker.inputEnabled = false;
             edmund.SetFace("Sleepy");
+            // Tucked in: the blanket comes up over him, then the lights go out.
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.6f) { set.ShowBlanket(t); yield return null; }
+            set.ShowBlanket(1f);
             for (float t = 0f; t < 1f; t += Time.deltaTime / sleepFade) { SetFade(Mathf.SmoothStep(0f, 1f, t)); yield return null; }
             SetFade(1f);
 
@@ -181,6 +184,7 @@ namespace Puppet.Apartment
         {
             foreach (var s in stations) s.ResetForNewDay();
             heldAccordion = null; // back on its chair
+            set.ShowBlanket(0f); // out of bed
             set.SetDay(day);
             set.exitOpen = false;
             edmund.SetFace(startFace);

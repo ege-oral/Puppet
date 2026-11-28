@@ -19,6 +19,10 @@ namespace Puppet.Apartment
         static readonly Color Rope = new(0.6f, 0.52f, 0.38f);
         static readonly Color Footlight = new(1f, 0.85f, 0.55f);
 
+        [Header("Painted theatre (Assets/_Game/Art): the proscenium where he lands, valances, door curtains")]
+        public Sprite theatreSprite;
+        public Sprite curtainLSprite, curtainRSprite, valanceSprite;
+
         /// <summary>The door at the end of the run (Phase 2 waits behind it).</summary>
         [field: SerializeField, HideInInspector] public Transform EndDoor { get; private set; }
 
@@ -46,8 +50,9 @@ namespace Puppet.Apartment
             Prims.Box(r, "Curtain", new Vector3(mid, 3.5f, 2.6f), new Vector3(len, 7f, 0.1f), Velvet);
             for (float x = minX + 0.6f; x < maxX; x += 1.4f)
                 Prims.Box(r, "Fold", new Vector3(x, 3.5f, 2.5f), new Vector3(0.35f, 7f, 0.12f), VelvetFold);
-            SideWall(r, minX);
-            SideWall(r, maxX);
+            // Dark wings at both ends (unlit, so they stay black).
+            foreach (float x in new[] { minX, maxX })
+                Prims.GlowBox(r, "Wing", new Vector3(x, 3.5f, 1.5f), new Vector3(0.2f, 7f, 2.6f), new Color(0.03f, 0.02f, 0.02f));
 
             // Stripped scenery: the old sets, leaning against the curtain with their backs to us.
             float[] flats = { 6f, 15f, 27f, 38f };
@@ -85,12 +90,43 @@ namespace Puppet.Apartment
             Prims.GlowBox(EndDoor, "Sliver", new Vector3(0f, 0.02f, 2.38f), new Vector3(0.9f, 0.03f, 0.02f), new Color(1f, 0.9f, 0.7f));
             Prims.PointLight(EndDoor, new Vector3(0f, 1.2f, 1.2f), new Color(1f, 0.85f, 0.6f), 4f, 1.2f);
 
+            Painted(r);
+
             // Close-up foreground: the dark edge of the proscenium and a hanging rope.
             var f = ForegroundRoot(r);
             Fore(f, "ProsceniumL", new Vector3(minX + 1.5f, 3f, ForeZ), new Vector3(1.6f, 6f, 0.3f), ForeDark);
             Fore(f, "PitRail", new Vector3(14f, 0.9f, ForeZ), new Vector3(3f, 0.1f, 0.1f), ForeDark);
             Fore(f, "HangingRope", new Vector3(25f, 4f, ForeZ), new Vector3(0.06f, 4f, 0.06f), ForeDark);
             Fore(f, "Stool", new Vector3(36f, 0.6f, ForeZ), new Vector3(0.7f, 1.2f, 0.7f), ForeDark, PrimitiveType.Cylinder);
+        }
+
+        // ---------- Painted theatre ----------
+
+        static SpriteRenderer Place(Transform r, string name, Sprite sp, float x, float bottomY, float height, float z, int order)
+        {
+            float k = height / (sp.rect.height / sp.pixelsPerUnit);
+            var sr = InkArt.Add(name, r, sp, new Vector3(x, bottomY + height * 0.5f, z), order);
+            sr.transform.localScale = Vector3.one * k;
+            return sr;
+        }
+
+        void Painted(Transform r)
+        {
+            // Where he lands: the old proscenium arch with its spotlight. Its painted stage floor
+            // (row 700 of 941) sits on the real floor; everything below that hides under the planks.
+            if (theatreSprite != null)
+            {
+                const float floorRow = 700f, aboveFloor = 5.6f;
+                float h = aboveFloor * theatreSprite.rect.height / floorRow;
+                Place(r, "Proscenium", theatreSprite, landingX, aboveFloor - h, h, 2.3f, -40); // in front of the velvet folds
+            }
+            // Swagged valances along the top of the whole run (overlapping, so the ends tuck in).
+            if (valanceSprite != null)
+                for (float x = 9.5f; x < maxX + 3f; x += 5.4f)
+                    Place(r, "Valance", valanceSprite, x, 4.15f, 1.3f, 2.25f, -35);
+            // The little door at the end, between a pair of tied-back curtains.
+            if (curtainLSprite != null) Place(r, "DoorCurtainL", curtainLSprite, maxX - 2.7f, 0f, 4.8f, 2.0f, -24);
+            if (curtainRSprite != null) Place(r, "DoorCurtainR", curtainRSprite, maxX - 1.3f, 0f, 4.8f, 2.0f, -24);
         }
     }
 }

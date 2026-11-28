@@ -35,6 +35,18 @@ namespace Puppet.Apartment
         [Tooltip("Local z of the highlight glow for 3D props (just in front of the back wall).")]
         public float glowDepth = 1.0f;
 
+        [Header("Painted prop (Deniz's style drawings; replaces the box prop when set)")]
+        public Sprite paintedSprite;
+        [Tooltip("Accordion: the piece Edmund picks up, cut from the same drawing (sits exactly over it).")]
+        public Sprite paintedPieceSprite;
+        [Tooltip("Local height of the painted prop (the station's scale applies on top).")]
+        public float paintedHeight = 3f;
+        [SerializeField, HideInInspector] List<SpriteRenderer> paintedRenderers = new();
+        /// <summary>The painted sprites (the apartment tints them at night).</summary>
+        public List<SpriteRenderer> PaintedRenderers => paintedRenderers;
+        [SerializeField, HideInInspector] Vector3 waterFrom = new(0f, 3.05f, 0f);   // shower head
+        [SerializeField, HideInInspector] Vector3 panAt = new(0f, 1.55f, 0f);       // where the pan sizzles/smokes
+
         [Header("Timed task (overlapping): start it, it cooks in the background, come back to finish")]
         public bool timed;
         [Tooltip("Seconds it cooks after you started it.")]
@@ -102,7 +114,8 @@ namespace Puppet.Apartment
             // 3D: the glow sits in front of the prop's back (tiles, counter) but behind Edmund.
             glow = InkArt.Add("Glow", transform, InkArt.Glow(), new Vector3(0f, 1.4f, deniz3D ? glowDepth : 0.2f), -5, new Color(1f, 0.85f, 0.55f, 0f));
             glow.transform.localScale = Vector3.one * 5f;
-            if (deniz3D) BuildProp3D();
+            if (paintedSprite != null && kind is StationKind.Shower or StationKind.Breakfast or StationKind.Accordion) BuildPropPainted();
+            else if (deniz3D) BuildProp3D();
             else BuildProp();
         }
 
@@ -225,7 +238,7 @@ namespace Puppet.Apartment
             {
                 case StationKind.Shower:
                     // Water runs while you hold the taps.
-                    Emit(held > 0 ? 40f * held : 0f, new Vector3(0f, 3.05f, 0f), new Vector2(0.5f, 0.1f),
+                    Emit(held > 0 ? 40f * held : 0f, waterFrom, new Vector2(0.5f, 0.1f),
                          new Vector3(0f, -6f, 0f), InkArt.Water, 0.09f, 0.5f, order: 16); // falls in front of Edmund
                     break;
                 case StationKind.Coffee:
@@ -249,10 +262,10 @@ namespace Puppet.Apartment
                     }
                     // Sizzle when ready, black smoke when burnt.
                     if (ready)
-                        Emit(8f, new Vector3(0f, 1.55f, 0f), new Vector2(0.3f, 0f), new Vector3(0f, 1.0f, 0f),
+                        Emit(8f, panAt, new Vector2(0.3f, 0f), new Vector3(0f, 1.0f, 0f),
                              new Color(0.95f, 0.92f, 0.86f, 0.6f), 0.12f, 0.9f);
                     if (boilOver > 0.2f || burnt)
-                        Emit(25f, new Vector3(0f, 1.55f, 0f), new Vector2(0.3f, 0f), new Vector3(0f, 1.4f, 0f),
+                        Emit(25f, panAt, new Vector2(0.3f, 0f), new Vector3(0f, 1.4f, 0f),
                              new Color(0.12f, 0.1f, 0.1f, 0.8f), 0.25f, 1.4f);
                     break;
                 case StationKind.Accordion:
@@ -513,6 +526,95 @@ namespace Puppet.Apartment
                     for (int i = 0; i < 18; i++)
                         InkArt.Add("Speck", dust, InkArt.Blob(0.09f, 0.07f, new Color(0.55f, 0.52f, 0.48f, 0.9f), 0f),
                             new Vector3(Random.Range(-0.55f, 0.55f), Random.Range(-0.3f, 0.3f), -0.32f), 8);
+                    break;
+                }
+            }
+        }
+
+        // ---------- Painted props: one drawing standing on the floor (bottom centre at the station),
+        // with the task's effects placed on the drawing (shower head, pan, accordion). ----------
+
+        SpriteRenderer Painted(Transform parent, string name, Sprite sp, float height, Vector3 bottomCentre, int order)
+        {
+            float native = sp.rect.height / sp.pixelsPerUnit;
+            var sr = InkArt.Add(name, parent, sp, bottomCentre + new Vector3(0f, height * 0.5f, 0f), order);
+            sr.transform.localScale = Vector3.one * (height / native);
+            paintedRenderers.Add(sr);
+            return sr;
+        }
+
+        // A point given in the drawing's pixels (top-left origin) -> local position on a prop placed by Painted().
+        static Vector3 OnDrawing(Sprite sp, float height, Vector3 bottomCentre, float px, float py)
+        {
+            float k = height / sp.rect.height;
+            return bottomCentre + new Vector3((px - sp.rect.width * 0.5f) * k, (sp.rect.height - py) * k, -0.05f);
+        }
+
+        void BuildPropPainted()
+        {
+            var prop = new GameObject("Prop").transform;
+            prop.SetParent(transform, false);
+            Prop = prop;
+            paintedRenderers.Clear();
+            var at = new Vector3(0f, 0f, 1.0f);
+            float h = paintedHeight;
+            var sp = paintedSprite;
+
+            switch (kind)
+            {
+                case StationKind.Shower:
+                    // The clawfoot tub and its brass shower; the towel is already on its hook.
+                    Painted(prop, "Shower", sp, h, at, -22);
+                    waterFrom = OnDrawing(sp, h, at, 660f, 185f);
+                    waterFrom.z = 0f;
+                    standOffset = waterFrom.x * transform.localScale.x; // he stands under the shower head
+                    break;
+                case StationKind.Breakfast:
+                {
+                    // The cast-iron stove: the frying pan is on the left burner.
+                    Painted(prop, "Stove", sp, h, at, -22);
+                    panAt = OnDrawing(sp, h, at, 200f, 380f);
+                    panAt.z = 0f;
+                    var under = OnDrawing(sp, h, at, 200f, 410f);
+                    var f = InkArt.Add("Flame", prop, InkArt.Glow(), new Vector3(under.x, under.y, at.z - 0.1f), -21, new Color(1f, 0.55f, 0.15f, 0.9f));
+                    f.transform.localScale = new Vector3(1.3f, 0.35f, 1f);
+                    flame = f.transform;
+                    flameBaseY = flame.localScale.y;
+                    flame.gameObject.SetActive(false);
+                    // The plate appears on the painted worktop, left of the stove.
+                    var plate = new GameObject("Plate").transform;
+                    plate.SetParent(prop, false);
+                    plate.localPosition = new Vector3(-1.75f, 1.74f, 1.3f);
+                    Prims.Box(plate, "Dish", Vector3.zero, new Vector3(0.6f, 0.02f, 0.6f), Color.white, PrimitiveType.Cylinder);
+                    Prims.Box(plate, "Egg", new Vector3(-0.1f, 0.03f, 0f), new Vector3(0.3f, 0.04f, 0.25f), Color.white, PrimitiveType.Sphere);
+                    Prims.Box(plate, "Yolk", new Vector3(-0.1f, 0.06f, 0f), Vector3.one * 0.1f, new Color(1f, 0.75f, 0.15f), PrimitiveType.Sphere);
+                    Prims.Box(plate, "Toast", new Vector3(0.15f, 0.05f, 0f), new Vector3(0.22f, 0.05f, 0.2f), new Color(0.8f, 0.55f, 0.3f));
+                    plate.gameObject.SetActive(false);
+                    result = plate;
+                    break;
+                }
+                case StationKind.Accordion:
+                {
+                    // The chair with the accordion on it; the accordion itself is a cut-out laid exactly
+                    // over the drawing, so Edmund can pick it up.
+                    Painted(prop, "Chair", sp, h, at, -22);
+                    if (paintedPieceSprite == null) break;
+                    // Where the cut-out sits on the drawing (pixels, measured when it was cut).
+                    var c = OnDrawing(sp, h, at, 488f, 596f);
+                    float k = h / sp.rect.height;
+                    var acc = new GameObject("Accordion").transform;
+                    acc.SetParent(prop, false);
+                    acc.localPosition = new Vector3(c.x, c.y, at.z - 0.05f);
+                    var sr = InkArt.Add("Body", acc, paintedPieceSprite, Vector3.zero, -21);
+                    sr.transform.localScale = Vector3.one * (k * paintedPieceSprite.pixelsPerUnit);
+                    paintedRenderers.Add(sr);
+                    Prop = acc;
+
+                    dust = new GameObject("Dust").transform;
+                    dust.SetParent(acc, false);
+                    for (int i = 0; i < 18; i++)
+                        InkArt.Add("Speck", dust, InkArt.Blob(0.09f, 0.07f, new Color(0.55f, 0.52f, 0.48f, 0.9f), 0f),
+                            new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(-0.28f, 0.28f), -0.05f), -20);
                     break;
                 }
             }

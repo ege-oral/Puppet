@@ -89,6 +89,10 @@ namespace Puppet.Apartment
             Prims.Box(r, "Baseboard", new Vector3(cx, 0.08f, 2.48f), new Vector3(w, 0.16f, 0.05f), Prims.Shade(wall, 0.65f));
         }
 
+        /// <summary>A dark theatre wing at the end of a painted set (unlit, so it stays black).</summary>
+        protected static void Wing(Transform r, float x) =>
+            Prims.GlowBox(r, "Wing", new Vector3(x, WallH * 0.5f, 1.5f), new Vector3(0.2f, WallH + 1f, 2.6f), new Color(0.06f, 0.045f, 0.04f));
+
         protected static void SideWall(Transform r, float x) =>
             Prims.Box(r, "SideWall", new Vector3(x, WallH * 0.5f, 1.5f), new Vector3(0.2f, WallH, 2.4f), new Color(0.35f, 0.33f, 0.36f));
 

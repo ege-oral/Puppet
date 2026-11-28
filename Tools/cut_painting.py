@@ -65,6 +65,16 @@ SETS = {
         },
         wall=(186, 218, 496, 626), base=(596, 612), floor_y=606, floor_rows=(680, 941),
     ),
+    # The apartment's second painting (the wall to the right of the kitchen): extra pieces that go
+    # into the Apartment folder (the bathroom door, the coat rack, the mirror). No wall/floor.
+    'ApartmentRight': dict(
+        src='BG_HomeRight.png', out='Apartment',
+        pieces={
+            'BathDoor':   (430, 128, 694, 634, 'tblr', 52),
+            'CoatRack':   (762, 176, 1030, 518, 'tblr', 52),
+            'Mirror':     (1086, 144, 1254, 436, 'tblr', 52),
+        },
+    ),
     # Grimsby's corner of the office: his room's furniture (no wall/floor: it shares the office's).
     # The desk is cut apart so Grimsby can stand between his chair and the desk front.
     'Manager': dict(
@@ -138,7 +148,7 @@ def wallpaper(img, wall, base, floor_y):
 
 def build(name):
     cfg = SETS[name]
-    out = os.path.join(OUT, name)
+    out = os.path.join(OUT, cfg.get('out', name))
     os.makedirs(out, exist_ok=True)
     img = np.asarray(Image.open(os.path.join(BG, cfg['src'])).convert('RGB'))
     L = img.astype(float).mean(axis=2)

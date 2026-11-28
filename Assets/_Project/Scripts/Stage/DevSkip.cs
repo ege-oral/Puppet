@@ -45,6 +45,7 @@ namespace Puppet.Apartment
         {
             var set = director.current;
             int day = director.Day;
+            apartment.bubble?.Hide(); // the sets share one bubble: don't carry a line into the next set
 
             if (finale != null && finale.Current != FinaleBoss.Phase.None)
             {
