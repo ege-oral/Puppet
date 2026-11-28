@@ -58,7 +58,7 @@ namespace Puppet.Apartment
         [Tooltip("The other papers on his desk: each one gets a different shape (picked at random, no repeats). F is avoided: it ghosts on some keyboards.")]
         public List<Shape> paperShapes = new()
         {
-            new Shape("V (approved)", Key.W, Key.S, Key.X, Key.D, Key.R),
+            new Shape("V (approved)", Key.U, Key.J, Key.M, Key.K, Key.I), // right hand: X, D, R, F ghost on some keyboards
             new Shape("Mountain", Key.Z, Key.S, Key.E, Key.D, Key.C),
             new Shape("Lightning", Key.T, Key.G, Key.Y, Key.H, Key.U),
             new Shape("Tick", Key.H, Key.N, Key.J, Key.I),

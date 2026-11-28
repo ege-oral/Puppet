@@ -372,6 +372,7 @@ namespace Puppet.Prototype
         /// <summary>Lesson 1 let-go: that cap deflates back to waiting, later ones vanish. No failure.</summary>
         void Regress(int balloonIndex)
         {
+            foreach (var rb in balloons) rb.releaseNow = false; // back to grabbing: no "let go" cue stays armed
             for (int j = balloonIndex; j < balloons.Count; j++)
             {
                 var b = balloons[j];

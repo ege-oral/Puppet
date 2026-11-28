@@ -50,6 +50,10 @@ namespace Puppet.Apartment
         public string firstHint = "press and hold";
         public string nextHint = "hold, and press";
         public BalloonView view;
+        [Tooltip("The first night: bedtime waits for you, and the key to let go of is marked.")]
+        public string releaseHint = "release the key";
+        public bool BedLessonDone { get; private set; }
+        TaskSpec bedLesson;
         public bool TutorialDone { get; private set; }
         TaskSpec lesson;
         [Tooltip("What Edmund says at the front door before the morning routine is done; the unfinished tasks follow.")]
@@ -255,6 +259,8 @@ namespace Puppet.Apartment
                 string h = null;
                 if (lesson != null && current != null && game.CurrentStep != null)
                     h = game.CurrentStep.balloon == 0 ? firstHint : nextHint;
+                else if (bedLesson != null && current != null && game.CurrentStep != null && game.CurrentStep.type == StepType.Release)
+                    h = releaseHint; // pressing is known by now: only the new part, letting go, is marked
                 view.hint = h;
             }
 
@@ -300,7 +306,20 @@ namespace Puppet.Apartment
         {
             yield return new WaitForSeconds(stageCam.BlendTime * startAtBlend);
             if (current != s) yield break;
-            if (tutorial && !TutorialDone && director != null && director.Day == 1)
+            if (tutorial && s == bedStation && !BedLessonDone && director != null && director.Day == 1)
+            {
+                // The first bedtime: letting go is new. Nothing times out, the key to release is marked,
+                // and letting go of the wrong one steps back instead of failing.
+                var t = s.CurrentTask;
+                bedLesson = new TaskSpec
+                {
+                    name = t.name + " (lesson)", keys = t.keys, length = t.length, patient = true,
+                    releaseAfter = true, waitForRelease = t.waitForRelease, beatsPerBalloon = t.beatsPerBalloon,
+                };
+                game.RunTask(bedLesson);
+                yield break;
+            }
+            if (tutorial && !TutorialDone && s != bedStation && director != null && director.Day == 1)
             {
                 // The lesson: this task's letters, but each one waits for you, and letting go of a held
                 // letter takes the sequence back to it. No DON'Ts yet.
@@ -353,6 +372,7 @@ namespace Puppet.Apartment
             game.CancelTask();
             s.Cancel();
             lesson = null; // walked off mid-lesson: the next task you start teaches it again
+            bedLesson = null;
             walker.holdAtX = null;
             walker.inputEnabled = true;
             stageCam.EndTask();
@@ -369,6 +389,7 @@ namespace Puppet.Apartment
         {
             if (current == null) return;
             if (t == lesson) { TutorialDone = true; lesson = null; }
+            if (t == bedLesson) { BedLessonDone = true; bedLesson = null; }
             var s = current;
             current = null;
             s.Succeed();

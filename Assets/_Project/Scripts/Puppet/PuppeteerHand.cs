@@ -78,6 +78,7 @@ namespace Puppet.Prototype
                 shadow.transform.localScale = hand.transform.localScale * shadowScale;
             }
             baseShadowScale = shadowScale;
+            baseHandScale = hand.transform.localScale;
             Snap();
         }
 
@@ -122,6 +123,10 @@ namespace Puppet.Prototype
             }
         }
 
+        /// <summary>0..1: the hand clenches its grip on the bar (squashes, reddens, trembles harder).</summary>
+        [System.NonSerialized] public float squeeze;
+        Vector3 baseHandScale;
+
         /// <summary>A sharp upward tug (the hand yanks the strings).</summary>
         public void Jerk() => jerk = 1f;
 
@@ -157,9 +162,12 @@ namespace Puppet.Prototype
             jerk = Mathf.MoveTowards(jerk, 0f, dt * 3f);
             float kick = jerk >= 0f ? jerk * jerk * 0.5f : -jerk * jerk * 0.9f;
             // Anger: a fine tremble, and the jerk kicks the hand up before it settles.
-            var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger);
+            var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger + 0.1f * squeeze);
             t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick, ref vel, follow);
-            hand.color = Color.Lerp(Color.white, angrySkin, anger);
+            hand.color = Color.Lerp(Color.white, angrySkin, Mathf.Clamp01(anger + squeeze * 0.5f));
+            // Clenching: the hand squashes onto the bar and shakes.
+            float sq = squeeze * (1f + 0.15f * Mathf.Sin(Time.time * 40f));
+            hand.transform.localScale = new Vector3(baseHandScale.x * (1f - 0.07f * sq), baseHandScale.y * (1f + 0.05f * sq), baseHandScale.z);
             // The wrist trails the motion a little: dragging right tilts the hand left.
             float vx = (bar.position.x - lastX) / dt;
             lastX = bar.position.x;

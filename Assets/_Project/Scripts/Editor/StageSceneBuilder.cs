@@ -345,6 +345,7 @@ namespace Puppet.PrototypeEditor
             interference.routine = routine;
             interference.director = director;
             interference.canvasRoot = (RectTransform)canvas.transform;
+            interference.stageCam = stageCam;
 
             // The finale: the grab, Phase 1 (shadow fists), Phase 2 next.
             var finale = new GameObject("Finale").AddComponent<FinaleBoss>();

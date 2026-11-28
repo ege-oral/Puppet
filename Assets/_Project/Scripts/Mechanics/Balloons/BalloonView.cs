@@ -379,7 +379,9 @@ namespace Puppet.Prototype
             }
             var step = game.CurrentStep;
             bool waiting = !string.IsNullOrEmpty(hint) && step != null && game.CurrentPhase == BalloonGame.Phase.Playing
-                && step.balloon < slots.Count && game.Balloons[step.balloon].state == BalloonState.Inflating;
+                && step.balloon < slots.Count
+                && (game.Balloons[step.balloon].state == BalloonState.Inflating                       // a letter to press
+                    || (step.type == StepType.Release && game.Balloons[step.balloon].releaseNow)); // one to let go
             if (waiting && hintSlot != step.balloon) { hintSlot = step.balloon; hintAlpha = 0f; } // fade in over each new letter
             hintAlpha = Mathf.MoveTowards(hintAlpha, waiting ? 1f : 0f, Time.deltaTime / (waiting ? 0.5f : 0.15f));
             hintText.gameObject.SetActive(hintAlpha > 0f);

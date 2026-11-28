@@ -25,6 +25,9 @@ namespace Puppet.Apartment
         public PuppeteerHand hand;
         public ApartmentRoutine routine;
         public StageDirector director;
+        [Tooltip("Rises partway with Edmund when the hand lifts him, so the squeezing hand stays in shot.")]
+        public StageCamera stageCam;
+        [Range(0f, 1f)] public float cameraFollowsLift = 0.65f;
 
         [Header("Escalating look")]
         public bool escalateLook = true;
@@ -64,6 +67,20 @@ namespace Puppet.Apartment
         public float pokeStep = 0.9f;
         public float pokeCooldown = 6f;
 
+        [Header("Squeeze & lift (grows with the hand's anger)")]
+        public bool squeezeLift = true;
+        [Tooltip("Below this anger the hand never does it (Day 1 is calm).")]
+        [Range(0f, 1f)] public float squeezeFromAnger = 0.3f;
+        [Tooltip("Seconds between squeezes at the lowest / full anger.")]
+        public float squeezeEveryCalm = 10f, squeezeEveryFurious = 6f;
+        [Tooltip("How high Edmund is lifted at the lowest / full anger (world units).")]
+        public float liftCalm = 0.35f, liftFurious = 1.1f;
+        [Tooltip("How long he dangles up there at the lowest / full anger.")]
+        public float holdCalm = 0.35f, holdFurious = 1.1f;
+        float squeezeT = 4f;
+        bool squeezing;
+        AudioClip creak, thump;
+
         int Day => director != null ? director.Day : 1;
         float taskTime, walkTime, idleTime, lastPoke = -99f;
         bool tangled;
@@ -79,6 +96,8 @@ namespace Puppet.Apartment
             sfx = gameObject.AddComponent<AudioSource>();
             whip = ProceduralAudio.Blip(220f, 0.4f, 0.12f);
             jab = ProceduralAudio.Blip(330f, 0.35f, 0.06f);
+            creak = ProceduralAudio.Blip(95f, 0.35f, 0.5f);
+            thump = ProceduralAudio.Blip(60f, 0.6f, 0.2f);
             twist = ProceduralAudio.Blip(180f, 0.3f, 0.4f);
         }
 
@@ -89,6 +108,8 @@ namespace Puppet.Apartment
                 float target = escalateLook && angerByDay.Length > 0 ? angerByDay[Mathf.Clamp(Day - 1, 0, angerByDay.Length - 1)] : 0f;
                 hand.anger = Mathf.MoveTowards(hand.anger, target, Time.deltaTime * 0.5f);
             }
+
+            UpdateSqueeze();
 
             if (routine == null) return;
             bool inApartment = walker.set == routine.set && !routine.Night;
@@ -107,6 +128,67 @@ namespace Puppet.Apartment
             away = walkingAway && Mathf.Abs(toTask) > minDistance ? away + Time.deltaTime : 0f;
 
             if (away > awayGrace && Time.time - lastYank > cooldown) StartCoroutine(Yank(Mathf.Sign(toTask)));
+        }
+
+        // ---------- Squeeze & lift ----------
+
+        void UpdateSqueeze()
+        {
+            float anger = hand != null ? hand.anger : 0f;
+            bool canAct = squeezeLift && !squeezing && !yanking && !tangled && anger >= squeezeFromAnger
+                && walker.inputEnabled && director != null && !director.Busy
+                && !(routine != null && (routine.Busy || (walker.set == routine.set && routine.Night)))
+                && !(walker.set is FinaleSet);
+            if (!canAct) return;
+            squeezeT -= Time.deltaTime;
+            if (squeezeT > 0f) return;
+            float k = Mathf.InverseLerp(squeezeFromAnger, 1f, anger);
+            squeezeT = Mathf.Lerp(squeezeEveryCalm, squeezeEveryFurious, k) * Random.Range(0.8f, 1.2f);
+            StartCoroutine(SqueezeLift(k));
+        }
+
+        IEnumerator SqueezeLift(float k)
+        {
+            squeezing = true;
+            yanking = true; // the hand has him: no yank/poke at the same time
+            float height = Mathf.Lerp(liftCalm, liftFurious, k), hold = Mathf.Lerp(holdCalm, holdFurious, k);
+            walker.inputEnabled = false;
+            walker.holdAtX = walker.transform.position.x;
+            sfx.PlayOneShot(creak, 0.6f + 0.4f * k);
+            edmund.SetFace("Worried");
+
+            // Clench...
+            yield return StringSnip.Animate(0.3f, t => { if (hand != null) hand.squeeze = t; });
+            // ...and up he goes, legs dangling.
+            float y0 = walker.transform.position.y;
+            edmund.SetFace("Surprised");
+            yield return StringSnip.Animate(0.35f, t => SetY(y0 + height * StringSnip.Ease(t)));
+            for (float t = 0f; t < hold; t += Time.deltaTime)
+            {
+                SetY(y0 + height + Mathf.Sin(t * 9f) * 0.04f * (0.5f + k)); // he jiggles up there
+                yield return null;
+            }
+            // Dropped.
+            yield return StringSnip.Animate(0.18f, t => SetY(y0 + height * (1f - t * t)));
+            SetY(y0);
+            sfx.PlayOneShot(thump, 0.5f + 0.5f * k);
+            ScreenShake.Add(0.15f + 0.25f * k);
+            edmund.SetFace(k > 0.6f ? "Dizzy" : "Sad");
+            yield return StringSnip.Animate(0.25f, t => { if (hand != null) hand.squeeze = 1f - t; });
+            if (hand != null) hand.squeeze = 0f;
+
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            yanking = false;
+            squeezing = false;
+        }
+
+        void SetY(float y)
+        {
+            var p = walker.transform.position;
+            p.y = y;
+            walker.transform.position = p;
+            if (stageCam != null) stageCam.liftY = Mathf.Max(0f, y) * cameraFollowsLift;
         }
 
         // ---------- Shadow ----------
