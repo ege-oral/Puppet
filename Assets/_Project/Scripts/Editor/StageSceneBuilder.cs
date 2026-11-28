@@ -297,6 +297,15 @@ namespace Puppet.PrototypeEditor
             var officeRoutine = new GameObject("Office Routine").AddComponent<OfficeRoutine>();
             officeRoutine.game = balloonGame;
             officeRoutine.signature = signature;
+            var simonGo = new GameObject("Simon");
+            var simon = simonGo.AddComponent<SimonGame>();
+            simon.canvasRoot = (RectTransform)canvas.transform;
+            officeRoutine.simon = simon;
+            // Deniz's runaway cursor (ported), on Grimsby's computer.
+            var cursorGame = new GameObject("Cursor Escape").AddComponent<CursorEscape>();
+            cursorGame.canvasRoot = (RectTransform)canvas.transform;
+            cursorGame.desktopBackground = AssetDatabase.LoadAllAssetsAtPath("Assets/_Game/Art/Minigames/MG_Desktop.png").OfType<Sprite>().FirstOrDefault();
+            officeRoutine.cursorGame = cursorGame;
             officeRoutine.walker = walker;
             officeRoutine.edmund = rig;
             officeRoutine.stageCam = stageCam;
@@ -318,6 +327,7 @@ namespace Puppet.PrototypeEditor
             interference.hand = hand;
             interference.routine = routine;
             interference.director = director;
+            cursorGame.hand = hand;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 

@@ -21,6 +21,8 @@ namespace Puppet.Apartment
         [Header("Scene refs")]
         public BalloonGame game;
         public SignatureGame signature;
+        public SimonGame simon;
+        public CursorEscape cursorGame;
         public StageWalker walker;
         public PuppetRig edmund;
         public StageCamera stageCam;
@@ -51,6 +53,14 @@ namespace Puppet.Apartment
         [Tooltip("Where along the silver string the snip happens: 0 at the hand, 1 at the bar.")]
         public float cutT = 0.6f;
 
+        [Header("Day 2: Grimsby's computer (Deniz's runaway cursor)")]
+        public string computerLine = "His computer. His files.";
+
+        [Header("Day 3: Grimsby's morning drill (Simon Says)")]
+        public string drillLine = "Morning drill! Do as I do.";
+        [Tooltip("Moves per round; the same sequence grows each round.")]
+        public int[] drillRounds = { 3, 4, 5 };
+
         [Header("Flow")]
         public float triggerRange = 1.1f;
         [Range(0f, 1f)] public float startAtBlend = 0.55f;
@@ -60,17 +70,21 @@ namespace Puppet.Apartment
         public bool TypingDone { get; private set; }
         public bool SigningDone { get; private set; }
         public bool SilverTaken { get; private set; }
+        public bool DrillDone { get; private set; }
+        public bool FilesDone { get; private set; }
         bool GrimsbyIn => Day != 2;
-        bool PapersToday => GrimsbyIn;
+        bool PapersToday => Day <= 1;
+        bool DrillToday => Day >= 3 && !DrillDone;
+        bool FilesToday => Day == 2 && !FilesDone;
         bool CabinetToday => Day >= 2 && !SilverTaken;
-        public bool AllDone => TypingDone && (!PapersToday || SigningDone) && !CabinetToday;
+        public bool AllDone => TypingDone && (!PapersToday || SigningDone) && !CabinetToday && !DrillToday && !FilesToday;
 
-        enum Task { None, Typing, Signing, Forgery }
+        enum Task { None, Typing, Signing, Forgery, Drill, Files }
         Task current;
         int wordIndex, docIndex;
         readonly List<TaskSpec> wordSpecs = new();
         Transform grimsby;
-        SpriteRenderer typeGlow, signGlow, cabinetGlow, exitGlow;
+        SpriteRenderer typeGlow, signGlow, cabinetGlow, computerGlow, exitGlow;
         bool upWasDown, escWasDown, shownByMe, opening;
         AudioSource sfx;
         AudioClip creak;
@@ -78,12 +92,21 @@ namespace Puppet.Apartment
         float TypeX => set.TypewriterSpot.position.x;
         float SignX => set.SignSpot.position.x;
         float CabinetX => set.CabinetSpot.position.x;
+        float ComputerX => set.ComputerSpot.position.x;
 
         void Start()
         {
             game.TaskSucceeded += OnWordDone;
             signature.Signed += OnSigned;
             signature.Blotted += OnBlotted;
+            if (simon != null)
+            {
+                simon.Demonstrate += d => StartCoroutine(Move(grimsby, d, false));
+                simon.Performed += d => StartCoroutine(Move(edmund.transform, d, true));
+                simon.Missed += () => edmund.SetFace("Surprised");
+                simon.Done += OnDrillDone;
+            }
+            if (cursorGame != null) cursorGame.Won += OnFilesDone;
             if (director != null) director.NewDay += OnNewDay;
             sfx = gameObject.AddComponent<AudioSource>();
             creak = ProceduralAudio.Blip(140f, 0.3f, 0.35f);
@@ -92,6 +115,7 @@ namespace Puppet.Apartment
             typeGlow = Glow(set.TypewriterSpot.position + new Vector3(0f, 1.1f, 1.2f));
             signGlow = Glow(set.SignSpot.position + new Vector3(0.6f, 1.2f, 1.2f));
             cabinetGlow = Glow(set.CabinetSpot.position + new Vector3(0f, 1.1f, 1.3f));
+            computerGlow = Glow(set.ComputerSpot.position + new Vector3(0f, 1.2f, 1.3f));
             exitGlow = set.ExitDoor.Find("Glow")?.GetComponent<SpriteRenderer>();
             SetupDay();
         }
@@ -105,7 +129,7 @@ namespace Puppet.Apartment
 
         void OnNewDay(int day)
         {
-            TypingDone = SigningDone = false;
+            TypingDone = SigningDone = DrillDone = FilesDone = false;
             wordIndex = docIndex = 0;
             SetupDay();
         }
@@ -135,21 +159,27 @@ namespace Puppet.Apartment
             if (free && !TypingDone && Mathf.Abs(x - TypeX) < triggerRange) here = Task.Typing;
             if (free && PapersToday && !SigningDone && Mathf.Abs(x - SignX) < triggerRange) here = Task.Signing;
             if (free && CabinetToday && Mathf.Abs(x - CabinetX) < triggerRange) here = Task.Forgery;
+            if (free && DrillToday && Mathf.Abs(x - SignX) < triggerRange) here = Task.Drill;
+            if (free && FilesToday && cursorGame != null && Mathf.Abs(x - ComputerX) < triggerRange) here = Task.Files;
             bool atClosedDoor = free && !AllDone && x > set.WalkMaxX - 0.8f;
 
             // Bubbles: Edmund at his typewriter / the cabinet, Grimsby at his desk, Edmund at the shut exit.
             if (here == Task.Typing) Say(edmund.transform, typeLine, true);
             else if (here == Task.Signing) Say(grimsby, signLine, true);
             else if (here == Task.Forgery) Say(edmund.transform, cabinetLine, true);
+            else if (here == Task.Drill) Say(grimsby, drillLine, true);
+            else if (here == Task.Files) Say(edmund.transform, computerLine, true);
             else if (atClosedDoor) Say(edmund.transform, StillToDo(), false);
             else if (shownByMe) { bubble.Hide(); shownByMe = false; }
 
             // Glows: the one you're at is bright, the next undone one pulses (the hand's Guide).
-            Task guide = !TypingDone ? Task.Typing : PapersToday && !SigningDone ? Task.Signing : CabinetToday ? Task.Forgery : Task.None;
+            Task guide = !TypingDone ? Task.Typing : PapersToday && !SigningDone ? Task.Signing : FilesToday ? Task.Files : CabinetToday ? Task.Forgery : DrillToday ? Task.Drill : Task.None;
             bool busy = current != Task.None;
             SetGlow(typeGlow, busy || TypingDone ? 0f : here == Task.Typing ? 1f : guide == Task.Typing ? 0.5f : 0f);
-            SetGlow(signGlow, busy || !PapersToday || SigningDone ? 0f : here == Task.Signing ? 1f : guide == Task.Signing ? 0.5f : 0f);
+            bool deskTask = (PapersToday && !SigningDone) || DrillToday;
+            SetGlow(signGlow, busy || !deskTask ? 0f : here is Task.Signing or Task.Drill ? 1f : guide is Task.Signing or Task.Drill ? 0.5f : 0f);
             SetGlow(cabinetGlow, busy || !CabinetToday ? 0f : here == Task.Forgery ? 1f : guide == Task.Forgery ? 0.5f : 0f);
+            SetGlow(computerGlow, busy || !FilesToday ? 0f : here == Task.Files ? 1f : guide == Task.Files ? 0.5f : 0f);
             SetGlow(exitGlow, inOffice && AllDone ? 0.7f : 0f);
             set.exitOpen = AllDone;
 
@@ -174,9 +204,21 @@ namespace Puppet.Apartment
             current = t;
             bubble.Hide();
             shownByMe = false;
-            float at = t == Task.Typing ? TypeX : t == Task.Signing ? SignX : CabinetX;
+            float at = t == Task.Typing ? TypeX : t == Task.Forgery ? CabinetX : t == Task.Files ? ComputerX : SignX;
             walker.inputEnabled = false;
             walker.holdAtX = at;
+            if (t == Task.Files)
+            {
+                // Full-screen desktop (mouse): no keyboard, no camera move.
+                cursorGame.Begin(signaturePath);
+                return;
+            }
+            if (t == Task.Drill)
+            {
+                // No keyboard needed (arrows only): keep the wide shot, Grimsby and Edmund side by side.
+                StartCoroutine(BeginDrill());
+                return;
+            }
             stageCam.FrameTask(new Vector3(at, 0f, 0f));
             if (keyboardOwner != null) keyboardOwner.externalTask = true;
             StartCoroutine(BeginWhenFramed(t));
@@ -250,6 +292,54 @@ namespace Puppet.Apartment
             Finish();
         }
 
+        IEnumerator BeginDrill()
+        {
+            yield return new WaitForSeconds(0.35f);
+            if (current == Task.Drill) simon.Begin(drillRounds);
+        }
+
+        void OnFilesDone()
+        {
+            if (current != Task.Files) return;
+            FilesDone = true;
+            edmund.SetFace("Amazed"); // his signature, in his own file
+            Finish();
+        }
+
+        void OnDrillDone()
+        {
+            if (current != Task.Drill) return;
+            DrillDone = true;
+            edmund.SetFace("Sad"); // he did exactly as he was told
+            Finish();
+        }
+
+        // Simon moves, for Grimsby (his box puppet) and Edmund: hop, bow, a step to the side and back.
+        IEnumerator Move(Transform t, SimonDir d, bool isEdmund)
+        {
+            const float dur = 0.32f;
+            Vector3 basePos = t.localPosition, baseScale = t.localScale;
+            float side = d == SimonDir.Left ? -1f : d == SimonDir.Right ? 1f : 0f;
+            if (isEdmund && side != 0f) walker.holdAtX = SignX + side * 0.45f;
+            for (float u = 0f; u < 1f; u += Time.deltaTime / dur)
+            {
+                float k = Mathf.Sin(u * Mathf.PI);
+                if (d == SimonDir.Up)
+                {
+                    var p = t.localPosition;
+                    p.y = basePos.y + k * 0.45f;
+                    t.localPosition = p;
+                }
+                else if (d == SimonDir.Down) t.localScale = new Vector3(baseScale.x, baseScale.y * (1f - 0.22f * k), baseScale.z);
+                else if (!isEdmund) t.localPosition = basePos + new Vector3(side * 0.35f * k, 0f, 0f);
+                yield return null;
+            }
+            if (d == SimonDir.Up) { var p = t.localPosition; p.y = basePos.y; t.localPosition = p; }
+            if (d == SimonDir.Down) t.localScale = baseScale;
+            if (!isEdmund && side != 0f) t.localPosition = basePos;
+            if (isEdmund && side != 0f && current == Task.Drill) walker.holdAtX = SignX;
+        }
+
         void OnBlotted() => edmund.SetFace("Surprised");
 
         void Cancel()
@@ -257,6 +347,8 @@ namespace Puppet.Apartment
             if (opening) return; // the cabinet is already opening: let the snip finish
             StopAllCoroutines();
             if (current == Task.Typing) game.CancelTask();
+            else if (current == Task.Drill) simon.End();
+            else if (current == Task.Files) cursorGame.Cancel();
             else signature.End();
             Finish();
         }
@@ -275,7 +367,9 @@ namespace Puppet.Apartment
             var left = new List<string>();
             if (!TypingDone) left.Add("the memos");
             if (PapersToday && !SigningDone) left.Add("Grimsby's papers");
+            if (FilesToday) left.Add("Grimsby's files");
             if (CabinetToday) left.Add("Grimsby's cabinet");
+            if (DrillToday) left.Add("Grimsby's drill");
             return $"{closedDoorLine} {string.Join(", ", left)}.";
         }
 

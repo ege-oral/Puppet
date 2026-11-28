@@ -29,6 +29,8 @@ namespace Puppet.Apartment
         public Transform[] CabinetDoors { get; private set; }
         /// <summary>Grimsby's silver scissors, hanging inside the cabinet (NOT the window pair).</summary>
         public Transform SilverScissors { get; private set; }
+        /// <summary>Where Edmund stands at Grimsby's computer (Day 2: the runaway cursor).</summary>
+        public Transform ComputerSpot { get; private set; }
         /// <summary>Grimsby's hat on the desk: he's out (Day 2).</summary>
         public Transform AwayHat { get; private set; }
         /// <summary>Grimsby stands behind his desk (local x).</summary>
@@ -108,9 +110,14 @@ namespace Puppet.Apartment
             BuildCabinet(r, 7.0f);
             AwayHat = new GameObject("AwayHat").transform; // his top hat left on the desk: he's out
             AwayHat.SetParent(r, false);
-            Prims.Box(AwayHat, "Brim", new Vector3(10.6f, 0.88f, 1.5f), new Vector3(0.5f, 0.03f, 0.4f), new Color(0.08f, 0.08f, 0.09f));
-            Prims.Box(AwayHat, "Top", new Vector3(10.6f, 1.08f, 1.5f), new Vector3(0.34f, 0.4f, 0.3f), new Color(0.08f, 0.08f, 0.09f));
+            Prims.Box(AwayHat, "Brim", new Vector3(9.6f, 0.88f, 1.0f), new Vector3(0.5f, 0.03f, 0.4f), new Color(0.08f, 0.08f, 0.09f));
+            Prims.Box(AwayHat, "Top", new Vector3(9.6f, 1.08f, 1.0f), new Vector3(0.34f, 0.4f, 0.3f), new Color(0.08f, 0.08f, 0.09f));
             AwayHat.gameObject.SetActive(false);
+            // Grimsby's own computer, on the right of his desk.
+            ComputerSpot = Spot(r, "ComputerSpot", 11.0f);
+            Prims.Box(r, "GMonitor", new Vector3(11.0f, 1.2f, 1.7f), new Vector3(0.8f, 0.55f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
+            Prims.GlowBox(r, "GScreen", new Vector3(11.0f, 1.2f, 1.65f), new Vector3(0.7f, 0.45f, 0.02f), new Color(0.2f, 0.35f, 0.75f));
+            Prims.Box(r, "GStand", new Vector3(11.0f, 0.95f, 1.75f), new Vector3(0.08f, 0.2f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
             Prims.Box(r, "Nameplate", new Vector3(10f, 0.95f, 0.88f), new Vector3(0.9f, 0.16f, 0.04f), new Color(0.85f, 0.7f, 0.3f));
             Prims.Label(r, "T. GRIMSBY", new Vector3(10f, 0.95f, 0.85f), 0.012f, new Color(0.2f, 0.12f, 0.05f));
 
