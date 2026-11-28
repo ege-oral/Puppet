@@ -15,7 +15,10 @@ namespace Puppet.Prototype
     ///  1. Move the fake cursor (mouse) toward the file: "YOU ARE NOT GRIMSBY!" throws it back.
     ///  2. Blocks fall from the top; a hit sends the cursor back to the start. Every few seconds
     ///     the hand meddles (drags, shakes, reverses or weighs down the cursor).
-    ///  3. Reach the file and click it: it opens. (Here it holds Grimsby's signature.)
+    ///     A firewall maze winds up to the file: its walls are solid (the cursor slides along them),
+    ///     and a falling block sends the cursor back to the start of its corridor, not the bottom.
+    ///  3. Reach the file and click it: it opens. (Here it holds Grimsby's signature.) The file stays
+    ///     locked (decrypting) until <see cref="minSeconds"/> have passed, so it always takes a while.
     /// Esc gives up (nothing lost, try again later). Tab skips (testing), like theirs.
     /// </summary>
     public class CursorEscape : MonoBehaviour
@@ -25,6 +28,10 @@ namespace Puppet.Prototype
         public Sprite desktopBackground;
         public PuppeteerHand hand;
         public float cursorSensitivity = 1f; // StoryTuning.CursorSensitivity
+        [Tooltip("The file can't be opened before this many seconds of the block phase (it's decrypting).")]
+        public float minSeconds = 30f;
+        [Tooltip("Firewall maze between the start and the file.")]
+        public bool maze = true;
 
         public bool Running { get; private set; }
         public event Action Won;
@@ -41,6 +48,68 @@ namespace Puppet.Prototype
         static Vector2 ArtPx(float px, float py) => new((px / 1672f - 0.5f) * 1920f, (0.5f - py / 941f) * 1080f);
 
         RectTransform root, area;
+
+        // ---------- the firewall maze ----------
+        const float WallT = 28f;
+        static Rect H(float y, float x0, float x1) => new(x0, y - WallT * 0.5f, x1 - x0, WallT);
+        static Rect V(float x, float y0, float y1) => new(x - WallT * 0.5f, y0, WallT, y1 - y0);
+        // Four rows with gaps on alternate ends (a serpentine up the screen), and stubs in every
+        // corridor that leave only a narrow slot (~46-65 px) to weave through.
+        static readonly Rect[] MazeWalls =
+        {
+            H(-250f, -780f, 560f), H(-120f, -560f, 780f), H(10f, -780f, 560f), H(140f, -560f, 780f),
+            V(300f, -430f, -316f),                         // corridor 1 (start -> right gap)
+            V(250f, -236f, -180f), V(-250f, -190f, -134f), // corridor 2 (right -> left)
+            V(-200f, -106f, -50f), V(250f, -60f, -4f),     // corridor 3 (left -> right)
+            V(200f, 24f, 80f), V(-250f, 70f, 126f),        // corridor 4 (right -> left)
+            V(-400f, 154f, 365f), V(-200f, 230f, 430f),    // the last stretch to the file
+        };
+        static readonly float[] RowY = { -250f, -120f, 10f, 140f };
+        // Where a hit puts the cursor back: the start of the corridor it was in.
+        static readonly Vector2[] Checkpoints = { new(0f, -360f), new(670f, -185f), new(-670f, -55f), new(670f, 75f), new(-670f, 200f) };
+        Rect[] walls = Array.Empty<Rect>();
+
+        bool Blocked(Vector2 p)
+        {
+            foreach (var w in walls)
+                if (p.x > w.xMin - 4f && p.x < w.xMax + 4f && p.y > w.yMin - 4f && p.y < w.yMax + 4f) return true;
+            return false;
+        }
+
+        // Solid walls: move in small steps, each axis on its own, so the cursor slides along a wall
+        // and a fast flick can't tunnel through one.
+        Vector2 MoveSolid(Vector2 pos, Vector2 d)
+        {
+            int steps = Mathf.Max(1, Mathf.CeilToInt(d.magnitude / 8f));
+            var step = d / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                var nx = Move(pos, new Vector2(step.x, 0f));
+                if (!Blocked(nx)) pos = nx;
+                var ny = Move(pos, new Vector2(0f, step.y));
+                if (!Blocked(ny)) pos = ny;
+            }
+            return pos;
+        }
+
+        Vector2 Checkpoint(Vector2 p)
+        {
+            if (walls.Length == 0) return Start;
+            int row = 0;
+            foreach (float y in RowY) if (p.y > y) row++;
+            return Checkpoints[Mathf.Clamp(row, 0, Checkpoints.Length - 1)];
+        }
+
+        void BuildMaze()
+        {
+            walls = maze ? MazeWalls : Array.Empty<Rect>();
+            foreach (var w in walls)
+            {
+                var edge = Img(area, "Firewall", new Color(1f, 0.45f, 0.15f), w.size + new Vector2(6f, 6f), w.center);
+                Img(edge.transform, "Core", new Color(0.32f, 0.07f, 0.06f), w.size, Vector2.zero);
+                if (w.width > 600f) Txt(edge.transform, "FIREWALL", 16, new Color(1f, 0.7f, 0.5f), w.size, Vector2.zero);
+            }
+        }
         Font font;
         bool cancel;
         AudioSource sfx;
@@ -145,7 +214,17 @@ namespace Puppet.Prototype
                 warn.rectTransform.anchoredPosition = new Vector2(0, 200);
             }
 
-            // Phase 2: falling blocks, and the hand meddles.
+            // Phase 2: the maze, falling blocks, and the hand meddles. The file decrypts meanwhile.
+            BuildMaze();
+            pos = Start;
+            cursor.anchoredPosition = pos;
+            cursor.SetAsLastSibling(); // over the maze
+            var lockText = Txt(area, "", 22, new Color(1f, 0.85f, 0.4f), new Vector2(300, 30), filePos + new Vector2(0, 92));
+            var lockBack = Img(area, "LockBar", new Color(0f, 0f, 0f, 0.6f), new Vector2(164, 14), filePos + new Vector2(0, 70));
+            var lockFill = Img(lockBack.transform, "Fill", new Color(1f, 0.8f, 0.3f), new Vector2(0f, 10f), Vector2.zero);
+            lockFill.rectTransform.pivot = new Vector2(0f, 0.5f);
+            lockFill.rectTransform.anchoredPosition = new Vector2(-80f, 0f);
+            float lockedFlash = 0f;
             var blocks = new List<Block>();
             float spawnT = 0.3f, time = 0f, invuln = 0.8f, meddleT = 3.5f, meddleLeft = 0f, flashT = 0f;
             Meddle meddle = Meddle.None;
@@ -186,7 +265,7 @@ namespace Puppet.Prototype
                     case Meddle.Reverse: d = -d; break;
                     case Meddle.Heavy: d *= 0.35f; break;
                 }
-                pos = Move(pos, d);
+                pos = MoveSolid(pos, d);
                 cursor.anchoredPosition = pos;
                 invuln -= dt;
                 arrow.enabled = invuln <= 0f || ((int)(invuln / 0.08f)) % 2 == 0;
@@ -213,7 +292,7 @@ namespace Puppet.Prototype
                 if (hit)
                 {
                     sfx.PlayOneShot(error);
-                    pos = Start;
+                    pos = Checkpoint(pos);
                     invuln = 1f;
                     flashT = 0.25f;
                 }
@@ -221,9 +300,21 @@ namespace Puppet.Prototype
                 redFlash.color = new Color(1f, 0f, 0f, flashT);
                 warn.text = ((int)(time / 0.5f)) % 2 == 0 ? "ACCESS DENIED" : "";
 
+                // Decrypting: the file only opens once the bar is full.
+                float unlock = Mathf.Clamp01(time / Mathf.Max(0.1f, minSeconds));
+                bool unlocked = unlock >= 1f;
+                lockFill.rectTransform.sizeDelta = new Vector2(160f * unlock, 10f);
+                lockedFlash = Mathf.Max(0f, lockedFlash - dt);
+                lockText.text = unlocked ? "UNLOCKED" : lockedFlash > 0f ? "LOCKED" : $"DECRYPTING {Mathf.FloorToInt(unlock * 100f)}%";
+                lockText.color = unlocked ? new Color(0.6f, 1f, 0.6f) : lockedFlash > 0f ? new Color(1f, 0.3f, 0.25f) : new Color(1f, 0.85f, 0.4f);
+
                 bool over = fileRect.Contains(pos);
-                if (over && Click) won = true;
-                folder.color = new Color(1f, 0.95f, 0.6f, over ? 0.35f : 0f);
+                if (over && Click)
+                {
+                    if (unlocked) won = true;
+                    else { lockedFlash = 0.8f; sfx.PlayOneShot(deny, 0.6f); }
+                }
+                folder.color = new Color(1f, 0.95f, 0.6f, over ? (unlocked ? 0.35f : 0.12f) : 0f);
                 yield return null;
             }
 
@@ -245,6 +336,7 @@ namespace Puppet.Prototype
 
         void Close()
         {
+            walls = Array.Empty<Rect>();
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
             if (root != null) Destroy(root.gameObject);
