@@ -350,9 +350,23 @@ namespace Puppet.Prototype
             // No instructions anywhere: the only line of text is the ending.
             headerText.text = phase == BalloonGame.Phase.Free ? "EDMUND IS FREE" : "";
 
+            // F1: debug readout, including exactly which keys the game receives right now
+            // (if a held key is missing here, the keyboard itself didn't report it: ghosting).
+            var kbd = UnityEngine.InputSystem.Keyboard.current;
+            if (kbd != null && kbd.f1Key.wasPressedThisFrame) showDebugStats = !showDebugStats;
             statsText.gameObject.SetActive(showDebugStats);
             if (showDebugStats)
-                statsText.text = $"DONE {game.Completed}\nSKIPPED {game.Abandoned}\nPERFECT {game.Perfects}\nLESSON {game.Lesson}";
+            {
+                var held = new System.Text.StringBuilder();
+                if (kbd != null)
+                    foreach (var k in kbd.allKeys)
+                        if (k.isPressed) held.Append(k.displayName).Append(' ');
+                var want = new System.Text.StringBuilder();
+                foreach (var b in balloons)
+                    if (b.kind == BalloonKind.Normal && b.state is BalloonState.Held or BalloonState.Inflating)
+                        want.Append(b.key.ToString().Replace("Key", "")).Append(' ');
+                statsText.text = $"KEYS HELD: {held}\nBALLOONS UP: {want}\nDONE {game.Completed}  PERFECT {game.Perfects}";
+            }
 
             // Progress dots.
             while (dots.Count < balloons.Count) dots.Add(NewDot());
@@ -430,7 +444,8 @@ namespace Puppet.Prototype
             statsText = Txt("DebugStats", root, 28, new Vector2(40f, -40f));
             var srt = statsText.rectTransform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(0f, 1f);
-            srt.sizeDelta = new Vector2(400f, 100f);
+            srt.sizeDelta = new Vector2(900f, 140f);
+            statsText.horizontalOverflow = HorizontalWrapMode.Overflow;
             statsText.alignment = TextAnchor.UpperLeft;
 
             beatDot = NewImage("BeatDot", root, Cream);

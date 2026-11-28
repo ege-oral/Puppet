@@ -21,7 +21,9 @@ namespace Puppet.Apartment
             if (cam == null) return;
             if (float.IsNaN(referenceCamY)) referenceCamY = cam.transform.position.y; // the walk height
             var p = transform.position;
-            p.y = baseY + (cam.transform.position.y - referenceCamY);
+            // Only small dips/rises (task framing). When the hand lifts Edmund and the camera cranes
+            // up into the fly space, the silhouettes stay behind and slide out of the frame.
+            p.y = baseY + Mathf.Clamp(cam.transform.position.y - referenceCamY, -2.5f, 0.5f);
             transform.position = p;
         }
     }

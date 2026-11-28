@@ -48,11 +48,26 @@ namespace Puppet.PrototypeEditor
 
             // The set.
             var set = new GameObject("Set: Apartment").AddComponent<ApartmentSet>();
-            set.minX = -20f;
-            set.maxX = 10f;
+            set.minX = -13f;
+            set.maxX = 17f;
             set.landingX = -2.2f;
-            set.sun = sun;
-            set.cam = cam;
+            set.exitOnLeft = false; // the front door, far right
+            set.exitOpen = false;   // opens when the morning routine is done
+
+            // The office, off to the side (sets never overlap; the hand carries him across).
+            var office = new GameObject("Set: Office").AddComponent<OfficeSet>();
+            office.transform.position = new Vector3(60f, 0f, 0f);
+            office.minX = -14f;
+            office.maxX = 14f;
+            office.landingX = 0f;
+            office.exitOnLeft = false;
+            office.exitOpen = true;
+            office.exitScene = "Efe's Scene Puppet"; // street: still its own scene for now
+            office.background = new Color(0.05f, 0.06f, 0.07f);
+            office.ambient = new Color(0.42f, 0.46f, 0.5f);
+            office.sunColor = new Color(0.88f, 0.95f, 1f);
+            office.sunIntensity = 0.9f;
+            set.exitTo = office;
 
             // Edmund.
             var puppet = new GameObject("Puppet (Edmund)");
@@ -141,6 +156,7 @@ namespace Puppet.PrototypeEditor
             balloonGame.sfx = sfx;
             balloonGame.externalControl = true;
             balloonGame.onboarding = false;
+            balloonGame.restartOnEnter = false; // Enter must never reload the whole stage
             rig.clock = clock;
 
             var view = new GameObject("BalloonView").AddComponent<BalloonView>();
@@ -176,9 +192,10 @@ namespace Puppet.PrototypeEditor
                 {
                     name = "Take shower", keys = new[] { "H", "C", "S" }, patient = true, waitForRelease = true,
                 }),
-                MakeStation(set.transform, "Accordion", StationKind.Accordion, -16.2f, "Amazed", k, new TaskSpec
+                MakeStation(set.transform, "Accordion", StationKind.Accordion, 13.4f, "Amazed", k, new TaskSpec
                 {
-                    name = "Clean the accordion", length = 4, beatsPerBalloon = 2f, waitForRelease = false,
+                    // The morning's finale: a 5-key chord (known ghosting combos are avoided automatically).
+                    name = "Clean the accordion", length = 5, beatsPerBalloon = 2f, waitForRelease = false,
                 }),
             };
 
@@ -197,6 +214,14 @@ namespace Puppet.PrototypeEditor
             bubble.cam = cam;
             bubble.gameObject.SetActive(true);
             routine.bubble = bubble;
+
+            // Carries Edmund between sets.
+            var director = new GameObject("Stage Director").AddComponent<StageDirector>();
+            director.walker = walker;
+            director.stageCam = stageCam;
+            director.current = set;
+            director.sun = sun;
+            director.cam = cam;
 
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
@@ -245,6 +270,13 @@ namespace Puppet.PrototypeEditor
             s.task = task;
             s.triggerRange = 1.1f;
             s.line = Lines[kind];
+            s.todoName = kind switch
+            {
+                StationKind.Shower => "shower",
+                StationKind.Coffee => "coffee",
+                StationKind.Breakfast => "breakfast",
+                _ => "accordion",
+            };
             return s;
         }
     }

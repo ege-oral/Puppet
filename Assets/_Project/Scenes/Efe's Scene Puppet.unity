@@ -363,6 +363,7 @@ MonoBehaviour:
   shineDuration: 0.5
   shineStagger: 0.08
   shineTilt: 35
+  showDebugStats: 0
 --- !u!4 &626453821
 Transform:
   m_ObjectHideFlags: 0
@@ -1018,7 +1019,7 @@ MonoBehaviour:
   pauseBeatsAfterFail: 2
   snapPauseBeats: 3
   successShineBeats: 1
-  maxHeld: 4
+  maxHeld: 5
   minJump: 3
   retries: 2
   failPenalty: 0.1
@@ -1063,6 +1064,19 @@ MonoBehaviour:
     introduceCursed: 0
     introduceSwap: 0
   wrongPressShake: 0.6
+  perfectWindow: 0.09
+  perfectTensionBonus: 0.02
+  onboarding: 1
+  lessonOneKeys:
+  - F
+  - J
+  - D
+  lessonTwoLength: 3
+  lessonTwoBeats: 3
+  autoReleaseBeats: 1.5
+  restartDelayBeats: 3
+  externalControl: 0
+  restartOnEnter: 1
 --- !u!4 &1218210674
 Transform:
   m_ObjectHideFlags: 0

@@ -91,6 +91,9 @@ namespace Puppet.Prototype
             {
                 shadow.transform.position = Vector3.SmoothDamp(shadow.transform.position, ShadowPoint(t.position), ref shadowVel, shadowFollow);
                 shadow.transform.rotation = t.rotation;
+                // Lifted off the floor (set changes) there is no wall behind him: the shadow fades.
+                float lifted = rig.transform.position.y;
+                shadow.color = new Color(0f, 0f, 0f, shadowAlpha * Mathf.Clamp01(1f - lifted / 1.5f));
             }
         }
 

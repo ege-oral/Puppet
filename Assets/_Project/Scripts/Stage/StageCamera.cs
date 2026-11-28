@@ -49,6 +49,9 @@ namespace Puppet.Apartment
 
         public bool InTask { get; private set; }
 
+        /// <summary>How high the hand has lifted Edmund (set changes): the walk focus rises with him.</summary>
+        [System.NonSerialized] public float liftY;
+
         Transform walkFocus, taskFocus;
         readonly List<(CinemachineCamera cam, CinemachinePositionComposer composer, BoxCollider box)> confined = new();
         float lead, leadRef;
@@ -121,13 +124,27 @@ namespace Puppet.Apartment
             InTask = false;
         }
 
+        /// <summary>Edmund was moved to another set (out of sight): move the frame with him, no damping.</summary>
+        public void SwitchSet(StageSet to, Vector3 delta)
+        {
+            set = to;
+            UpdateBounds();
+            walkFocus.position += delta;
+            CinemachineCore.OnTargetObjectWarped(walkFocus, delta);
+            if (taskFocus != null)
+            {
+                taskFocus.position += delta;
+                CinemachineCore.OnTargetObjectWarped(taskFocus, delta);
+            }
+        }
+
         void UpdateWalkFocus(bool snap)
         {
             float target = walker.Facing * lookAhead * Mathf.Lerp(idleLead, 1f, walker.Speed01);
             if (InTask) target = 0f; // come back out centred on him, not on a stale lead
             lead = snap ? target : Mathf.SmoothDamp(lead, target, ref leadRef, leadTime);
             var p = walker.transform.position;
-            walkFocus.position = new Vector3(p.x + lead, focusHeight, p.z);
+            walkFocus.position = new Vector3(p.x + lead, focusHeight + liftY, p.z);
         }
 
         // A confiner limits the camera's *position*. Shrink the set's extents by half the visible
@@ -140,8 +157,8 @@ namespace Puppet.Apartment
             {
                 float dist = composer != null ? composer.CameraDistance : 13f;
                 float halfW = dist * Mathf.Tan(cam.Lens.FieldOfView * 0.5f * Mathf.Deg2Rad) * aspect;
-                float lo = set.minX + halfW, hi = set.maxX - halfW;
-                if (lo > hi) lo = hi = (set.minX + set.maxX) * 0.5f;
+                float lo = set.WorldMinX + halfW, hi = set.WorldMaxX - halfW;
+                if (lo > hi) lo = hi = (set.WorldMinX + set.WorldMaxX) * 0.5f;
                 box.center = new Vector3((lo + hi) * 0.5f, 0f, 0f);
                 box.size = new Vector3(Mathf.Max(0.01f, hi - lo), 1000f, 1000f);
             }

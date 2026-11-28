@@ -14,6 +14,7 @@ namespace Puppet.Apartment
     ///  - starting a task blends the camera in and slides the keyboard up on the same curve;
     ///  - timed tasks (coffee, breakfast) are started, cook in the background with a timer badge,
     ///    and are finished when you come back; too late = a harder finishing sequence;
+    ///  - Esc walks away from the task you're in (try again later, nothing lost);
     ///  - when every task is done the front door glows; walk to it to leave.
     /// </summary>
     public class ApartmentRoutine : MonoBehaviour
@@ -38,16 +39,14 @@ namespace Puppet.Apartment
         [Header("Keyboard (canvas y)")]
         public float keyboardShownY = -260f, keyboardHiddenY = -820f;
 
-        [Header("Exit")]
-        public string streetScene = "Efe's Scene Puppet";
         public string startFace = "Sleepy";
+        [Tooltip("What Edmund says at the front door before the morning routine is done; the unfinished tasks follow.")]
+        public string closedDoorLine = "Still need:";
 
         Station current;
-        bool upWasDown;
+        bool upWasDown, escWasDown;
         float keyboardT; // 0 hidden .. 1 shown, eased with SmoothStep (same feel as the camera blend)
         Transform heldAccordion;
-        bool leaving;
-        float leaveT;
 
         public bool AllDone => AllStationsDone();
 
@@ -105,7 +104,7 @@ namespace Puppet.Apartment
             // Which task is Edmund standing at?
             Station here = null;
             float best = float.MaxValue;
-            if (current == null && !leaving)
+            if (current == null && walker.set == set)
                 foreach (var s in stations)
                 {
                     if (!s.Available) continue;
@@ -118,20 +117,24 @@ namespace Puppet.Apartment
                 s.SetHighlight(current != null ? 0f : s == here ? 1f : s == guide ? 0.5f : 0f);
 
             // At a task: Edmund says his line; Up starts it. Walking on leaves it for later.
+            // At the front door before the routine is done: he says so (the Guide shows what's left).
+            float doorX = set.exitOnLeft ? set.WalkMinX : set.WalkMaxX;
+            bool atClosedDoor = !AllDone && current == null && walker.set == set && Mathf.Abs(x - doorX) < 0.8f;
             if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.CurrentLine, upKeyHint: true);
+            else if (atClosedDoor && walker.inputEnabled) bubble?.Show(edmund.transform, StillToDo(), upKeyHint: false);
             else bubble?.Hide();
             var kb = UnityEngine.InputSystem.Keyboard.current;
             bool upDown = kb != null && kb.upArrowKey.isPressed;
             if (upDown && !upWasDown && here != null && walker.inputEnabled) StartStation(here);
             upWasDown = upDown;
 
-            // Leaving: once everything is done, the far-left wall is the front door.
-            if (AllDone && !leaving && x <= set.WalkMinX + 0.3f) Leave();
-            if (leaving)
-            {
-                leaveT += dt;
-                if (leaveT > 1.0f) SceneManager.LoadScene(streetScene);
-            }
+            // Esc: leave the task unfinished.
+            bool escDown = kb != null && kb.escapeKey.isPressed;
+            if (escDown && !escWasDown && current != null) CancelCurrent();
+            escWasDown = escDown;
+
+            // Once everything is done the front door opens (StageDirector carries him out).
+            set.exitOpen = AllDone;
             UpdateDoor();
 
             // Keyboard rides the same ease-in-out as the camera blend.
@@ -183,6 +186,27 @@ namespace Puppet.Apartment
             if (current == s) game.RunTask(s.CurrentTask);
         }
 
+        // "Still need: coffee, shower." (list order)
+        string StillToDo()
+        {
+            var left = new List<string>();
+            foreach (var s in stations)
+                if (!s.Done) left.Add(string.IsNullOrEmpty(s.todoName) ? s.kind.ToString().ToLower() : s.todoName);
+            return $"{closedDoorLine} {string.Join(", ", left)}.";
+        }
+
+        void CancelCurrent()
+        {
+            var s = current;
+            current = null;
+            StopAllCoroutines(); // a task still waiting for the camera must not start later
+            game.CancelTask();
+            s.Cancel();
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            stageCam.EndTask();
+        }
+
         void OnTaskFailed(TaskSpec t)
         {
             if (current == null) return;
@@ -206,13 +230,6 @@ namespace Puppet.Apartment
                 heldAccordion = s.Prop;
                 heldAccordion.SetParent(null, true);
             }
-        }
-
-        void Leave()
-        {
-            leaving = true;
-            walker.inputEnabled = false;
-            GameFlow.SkipLessons = true; // the apartment already taught everything
         }
 
         void ApplyKeyboard()

@@ -101,7 +101,7 @@ namespace Puppet.Prototype
 
         [Header("Sequence")]
         [Tooltip("Never more than this many keys held at once (keyboard ghosting).")]
-        public int maxHeld = 4;
+        public int maxHeld = 5;
         [Tooltip("Minimum horizontal distance (in key widths) between consecutive letters.")]
         public float minJump = 3f;
         [Tooltip("Extra attempts after the first failure.")]
@@ -184,6 +184,20 @@ namespace Puppet.Prototype
             foreach (var name in spec.keys ?? Array.Empty<string>())
                 if (Enum.TryParse(name, true, out Key k) && keyX.ContainsKey(k) && !keys.Contains(k)) keys.Add(k);
             if (keys.Count == 0) keys = ZigZag(Mathf.Max(1, spec.length));
+
+            // Never ask for a chord this keyboard is known to ghost on.
+            var heldSoFar = new List<Key>();
+            for (int i = 0; i < keys.Count; i++)
+            {
+                bool cursedKey = spec.cursedIndices != null && Array.IndexOf(spec.cursedIndices, i) >= 0;
+                if (cursedKey) continue;
+                if (KeyGhosting.IsBlocked(heldSoFar, keys[i]))
+                {
+                    var alt = ReplacementKey(keys[i], heldSoFar, keys);
+                    if (alt.HasValue) keys[i] = alt.Value;
+                }
+                heldSoFar.Add(keys[i]);
+            }
 
             for (int i = 0; i < keys.Count; i++)
             {
@@ -492,6 +506,20 @@ namespace Puppet.Prototype
             }
         }
 
+        /// <summary>Abandon the running task (the player walked away): its balloons float off,
+        /// no success or failure is reported, control goes back to whoever started it.</summary>
+        public void CancelTask()
+        {
+            if (task == null) return;
+            foreach (var b in balloons)
+                if (b.state is BalloonState.Held or BalloonState.Inflating or BalloonState.Swapping)
+                    b.state = BalloonState.Released;
+            SequenceCleared?.Invoke();
+            task = null;
+            pendingNewSequence = false;
+            CurrentPhase = Phase.Idle;
+        }
+
         void ReleaseHeld()
         {
             bool any = false;
@@ -617,6 +645,7 @@ namespace Puppet.Prototype
                     }
                     else if (beat >= cur.popBeat)
                     {
+                        if (step.type == StepType.Grab) SuspectGhost(cur);
                         Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
                     }
                     break;
@@ -681,6 +710,40 @@ namespace Puppet.Prototype
             {
                 CurrentPhase = Phase.Success;
             }
+        }
+
+        // ---------- Keyboard ghosting ----------
+
+        /// <summary>
+        /// A letter popped without ever being pressed while 3+ others were held: probably the
+        /// keyboard couldn't report it (ghosting), not the player. Remember the combination and give
+        /// the instant retry a different letter, so nobody gets stuck on an impossible chord.
+        /// </summary>
+        void SuspectGhost(Balloon missed)
+        {
+            var held = new List<Key>();
+            foreach (var b in balloons)
+                if (b.state == BalloonState.Held) held.Add(b.key);
+            if (held.Count < KeyGhosting.MinHeldForGhost) return;
+
+            KeyGhosting.Record(held, missed.key);
+            var used = new List<Key>();
+            foreach (var b in balloons) used.Add(b.originalKey);
+            var alt = ReplacementKey(missed.originalKey, held, used);
+            if (alt.HasValue) missed.originalKey = alt.Value; // StartAttempt resets key = originalKey
+        }
+
+        /// <summary>A key close to <paramref name="original"/> (keeps the hand shape) that isn't used and
+        /// isn't known to ghost with <paramref name="held"/>.</summary>
+        Key? ReplacementKey(Key original, List<Key> held, List<Key> used)
+        {
+            var options = new List<Key>();
+            foreach (var k in keyX.Keys)
+                if (k != original && !used.Contains(k) && !held.Contains(k) && !KeyGhosting.IsBlocked(held, k)) options.Add(k);
+            if (options.Count == 0) return null;
+            float x0 = keyX.TryGetValue(original, out var ox) ? ox : 0f;
+            options.Sort((a, b) => Mathf.Abs(keyX[a] - x0).CompareTo(Mathf.Abs(keyX[b] - x0)));
+            return options[UnityEngine.Random.Range(0, Mathf.Min(4, options.Count))];
         }
 
         bool IsHeldOrSwapping(Key k)
@@ -840,7 +903,7 @@ namespace Puppet.Prototype
                     candidates.Clear();
                     foreach (var k in all)
                     {
-                        if (result.Contains(k)) continue;
+                        if (result.Contains(k) || KeyGhosting.IsBlocked(result, k)) continue;
                         float dx = (keyX[k] - prev) * dir;
                         if (dx >= jump && dx > 0f) candidates.Add(k);
                     }

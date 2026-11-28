@@ -22,6 +22,8 @@ namespace Puppet.Apartment
         public float standOffset = 0f;
         [Tooltip("How close Edmund must get for the task to start.")]
         public float triggerRange = 1.2f;
+        [Tooltip("Short name used when Edmund lists what's left (\"shower\", \"coffee\"...).")]
+        public string todoName = "";
         [Tooltip("What Edmund says when he walks up to it (speech bubble).")]
         public string line = "";
         [Tooltip("Edmund's face once this is done (art.expressions name).")]
@@ -102,6 +104,12 @@ namespace Puppet.Apartment
         {
             Active = true;
             highlight = 0f;
+        }
+
+        /// <summary>The player walked away (Esc): nothing done, nothing lost. A timed task keeps its state.</summary>
+        public void Cancel()
+        {
+            Active = false;
         }
 
         public void Fail()
