@@ -50,6 +50,8 @@ namespace Puppet.Apartment
             ["Coworker"] = new HeadCut { x0 = 295, x1 = 730, y0 = 130, y1 = 505, yMid = 380, cx = 512, rx = 200, pivotX = 512, pivotY = 500 },
             // The typist (hair bun).
             ["Coworker2"] = new HeadCut { x0 = 335, x1 = 690, y0 = 175, y1 = 515, yMid = 400, cx = 510, rx = 165, pivotX = 510, pivotY = 495 },
+            // The boy with round glasses (messy hair).
+            ["Coworker3"] = new HeadCut { x0 = 315, x1 = 710, y0 = 110, y1 = 470, yMid = 330, cx = 517, rx = 150, pivotX = 517, pivotY = 460 },
         };
 
         // Ring screws on Deniz's drawn bar (x from left, y from top, 0..1), as in PuppeteerHand.
