@@ -41,6 +41,8 @@ namespace Puppet.Apartment
         [Header("Painted street (Deniz's style): two backdrops side by side + drawn props; boxes when empty")]
         public Sprite streetSprite;
         public Sprite streetRightSprite, boothSprite, posterSprite, hatSprite;
+        [Tooltip("Repeating road texture cut from the street painting's own road (Art/Painted/Street/StreetFloor.png).")]
+        public Texture2D paintedFloor;
         bool PaintedBackdrop => streetSprite != null && streetRightSprite != null;
         /// <summary>The judge stands behind the table here (local x).</summary>
         public float JudgeX => 10.1f;
@@ -51,7 +53,7 @@ namespace Puppet.Apartment
 
         void Reset()
         {
-            minX = -14f; maxX = 14f; landingX = 0.5f;
+            minX = -14f; maxX = 14f; landingX = -12f; // lands at Mortimer's pawnshop (far left)
             background = new Color(0.07f, 0.08f, 0.16f); // evening sky
             ambient = new Color(0.38f, 0.36f, 0.48f);
             sunColor = new Color(1f, 0.72f, 0.5f);       // low sunset light
@@ -73,8 +75,8 @@ namespace Puppet.Apartment
                 SideWall(r, -14f);
                 SideWall(r, 14f);
             }
-            // Pavement kerb along the walk line.
-            Prims.Box(r, "Kerb", new Vector3(0f, 0.04f, -0.9f), new Vector3(28f, 0.08f, 0.25f), new Color(0.45f, 0.43f, 0.42f));
+            // Pavement kerb along the walk line (the painting has its own kerb).
+            if (!painted) Prims.Box(r, "Kerb", new Vector3(0f, 0.04f, -0.9f), new Vector3(28f, 0.08f, 0.25f), new Color(0.45f, 0.43f, 0.42f));
             // Brick courses on the facades.
             for (int i = 1; i < 7 && !painted; i++)
                 Prims.Box(r, "Course", new Vector3(0.5f, i * 0.62f, 2.48f), new Vector3(11f, 0.03f, 0.02f), Prims.Shade(Brick, 0.75f));
@@ -301,9 +303,33 @@ namespace Puppet.Apartment
                 var sr = InkArt.Add(name, r, sp, new Vector3(cx, bottom + h * 0.5f, 2.56f), -40);
                 sr.transform.localScale = Vector3.one * k;
             }
-            Prims.GlowBox(r, "Floor", new Vector3(0f, -0.05f, -1f), new Vector3(29f, 0.1f, 12f), RoadPainted); // unlit: the painted road's colour
+            BuildFloor(r);
             Wing(r, -14.5f);
             Wing(r, 14.5f);
+        }
+
+        /// <summary>The road: the painting's own hatched road, repeated (unlit, like the other painted sets).
+        /// Flat colour when the texture is missing.</summary>
+        public void BuildFloor(Transform r)
+        {
+            var old = r.Find("Floor");
+            if (old != null) DestroyImmediate(old.gameObject);
+            if (paintedFloor == null)
+            {
+                Prims.GlowBox(r, "Floor", new Vector3(0f, -0.05f, -1f), new Vector3(29f, 0.1f, 12f), RoadPainted); // unlit: the painted road's colour
+                return;
+            }
+            const float w = 29f, d = 12f;
+            var floor = Prims.Box(r, "Floor", new Vector3(0f, -0.05f, -1f), new Vector3(w, 0.1f, d), Color.white);
+            var fr = floor.GetComponent<Renderer>();
+            var fm = new Material(Prims.Glow(Color.white)) { name = "Painted Road" };
+            fm.SetTexture("_BaseMap", paintedFloor);
+            // Same pixel size as the backdrops (1672 px = 14.5 units); squashed in depth like the other floors.
+            float ppu = 1672f / 14.5f;
+            fm.SetTextureScale("_BaseMap", new Vector2(w / (paintedFloor.width / ppu), d / (paintedFloor.height / ppu) * 0.5f));
+            fm.SetColor("_BaseColor", Color.white);
+            fr.sharedMaterial = fm;
+            fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         // A pair of scissors made of boxes: two crossed blades and two ring handles.

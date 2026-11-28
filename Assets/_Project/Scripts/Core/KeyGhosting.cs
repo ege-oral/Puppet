@@ -55,6 +55,18 @@ namespace Puppet.Prototype
             if (CompletesSquare(held, candidate)) return true;
             foreach (var c in Combos)
             {
+                // A 3-key record is a full key-matrix rectangle (3 held + the missed one), and a
+                // rectangle works every way round: hold any 3 corners and the 4th doesn't come through.
+                if (c.held.Count == MinHeldForGhost && (c.blocked == candidate || c.held.Contains(candidate)))
+                {
+                    bool rest = true;
+                    if (c.blocked != candidate && !held.Contains(c.blocked)) rest = false;
+                    if (rest)
+                        foreach (var k in c.held)
+                            if (k != candidate && !held.Contains(k)) { rest = false; break; }
+                    if (rest) return true;
+                    continue;
+                }
                 if (c.blocked != candidate) continue;
                 bool subset = true;
                 foreach (var k in c.held)
@@ -62,6 +74,26 @@ namespace Puppet.Prototype
                 if (subset) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Can all of <paramref name="chord"/> be held down together, pressed in ANY order (and with
+        /// any overlap)? True when no key in it is blocked by all the others. Since IsBlocked only
+        /// gets stricter as more keys are held, checking each key against the whole rest covers every
+        /// press order at once.
+        /// </summary>
+        public static bool IsSafeChord(IList<Key> chord)
+        {
+            if (chord.Count <= MinHeldForGhost) return true;
+            var rest = new List<Key>(chord.Count);
+            for (int i = 0; i < chord.Count; i++)
+            {
+                rest.Clear();
+                for (int j = 0; j < chord.Count; j++)
+                    if (j != i && chord[j] != chord[i]) rest.Add(chord[j]);
+                if (IsBlocked(rest, chord[i])) return false;
+            }
+            return true;
         }
 
         /// <summary>

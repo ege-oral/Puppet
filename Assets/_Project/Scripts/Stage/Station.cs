@@ -39,6 +39,8 @@ namespace Puppet.Apartment
         public Sprite paintedSprite;
         [Tooltip("Accordion: the piece Edmund picks up, cut from the same drawing (sits exactly over it).")]
         public Sprite paintedPieceSprite;
+        [Tooltip("Accordion: the same chair, empty - shown while Edmund has the accordion.")]
+        public Sprite paintedEmptySprite;
         [Tooltip("Local height of the painted prop (the station's scale applies on top).")]
         public float paintedHeight = 3f;
         [SerializeField, HideInInspector] List<SpriteRenderer> paintedRenderers = new();
@@ -216,6 +218,12 @@ namespace Puppet.Apartment
         void Update()
         {
             float dt = Time.deltaTime;
+            // The accordion chair: empty while Edmund has the accordion.
+            if (kind == StationKind.Accordion && paintedEmptySprite != null && paintedSprite != null && paintedRenderers.Count > 0 && paintedRenderers[0] != null)
+            {
+                bool taken = Prop != null && propParent != null && Prop.parent != propParent;
+                paintedRenderers[0].sprite = taken ? paintedEmptySprite : paintedSprite;
+            }
 
             // Highlight: soft pulsing glow behind the prop.
             var gc = glow.color;

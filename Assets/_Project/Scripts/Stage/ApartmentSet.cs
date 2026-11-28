@@ -93,6 +93,28 @@ namespace Puppet.Apartment
 
         static readonly string[] DayNames = { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" };
 
+        const int CalendarOrder = -29;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            SortCalendarText(); // also fixes calendars already baked into the scene
+        }
+
+        /// <summary>The day text sits in the calendar's sorting slot (just above its sheet), not at the
+        /// default 0 where it drew over Edmund and everything else in front of the wall.</summary>
+        void SortCalendarText()
+        {
+            foreach (var t in new[] { calendarDay, calendarNumber })
+            {
+                if (t == null) continue;
+                var mr = t.GetComponent<MeshRenderer>();
+                if (mr == null) continue;
+                mr.sortingLayerID = 0;
+                mr.sortingOrder = CalendarOrder + 1;
+            }
+        }
+
         /// <summary>Day 1 = Monday the 1st.</summary>
         public void SetDay(int day)
         {
@@ -221,7 +243,7 @@ namespace Puppet.Apartment
             {
                 // The drawn tear-off calendar; the day is written on its blank sheet.
                 const float calH = 1.0f;
-                var cal = InkArt.Add("Calendar", r, calendarSprite, new Vector3(2.6f, 2.5f, 2.47f), -29);
+                var cal = InkArt.Add("Calendar", r, calendarSprite, new Vector3(2.6f, 2.5f, 2.47f), CalendarOrder);
                 cal.transform.localScale = Vector3.one * (calH / (calendarSprite.rect.height / calendarSprite.pixelsPerUnit));
                 paintedRenderers.Add(cal);
                 calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.5f, 2.44f), 0.026f, new Color(0.7f, 0.12f, 0.1f));
@@ -233,6 +255,7 @@ namespace Puppet.Apartment
                 calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.65f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
                 calendarNumber = Prims.Label(r, "1", new Vector3(2.6f, 2.35f, 2.44f), 0.05f, Color.black);
             }
+            SortCalendarText();
 
             if (bathDoor)
             {
@@ -289,6 +312,7 @@ namespace Puppet.Apartment
             Prims.Box(r, "Calendar", new Vector3(1.0f, 2.3f, 2.47f), new Vector3(0.7f, 0.8f, 0.02f), Color.white);
             calendarDay = Prims.Label(r, "MON", new Vector3(1.0f, 2.45f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
             calendarNumber = Prims.Label(r, "1", new Vector3(1.0f, 2.15f, 2.44f), 0.05f, Color.black);
+            SortCalendarText();
 
             // ---- Bathroom: mirror + sink (the shower station adds itself) ----
             Prims.Box(r, "Mirror", new Vector3(-7.8f, 2.2f, 2.47f), new Vector3(0.7f, 0.9f, 0.03f), new Color(0.75f, 0.85f, 0.9f));

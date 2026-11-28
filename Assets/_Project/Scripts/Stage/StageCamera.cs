@@ -139,6 +139,34 @@ namespace Puppet.Apartment
                 taskFocus.position += delta;
                 CinemachineCore.OnTargetObjectWarped(taskFocus, delta);
             }
+            // The warp keeps the camera's old offset from Edmund. Near a wall (the old set's exit, or a
+            // landing at the far end of the new one) that offset leaves the camera outside the new
+            // set's bounds, and the confiner then drags it in slowly while it's still up at the hand:
+            // the street never comes into view. Put it straight on its framed, in-bounds spot instead.
+            SnapWalkCam();
+        }
+
+        /// <summary>Place the walk camera exactly where it frames the walk focus, inside the set's bounds.</summary>
+        void SnapWalkCam()
+        {
+            var comp = walkCam.GetComponent<CinemachinePositionComposer>();
+            float dist = comp != null ? comp.CameraDistance : 13f;
+            var pos = walkFocus.position - walkCam.transform.forward * dist;
+            if (set != null)
+            {
+                float halfW = HalfWidth(walkCam, comp);
+                float lo = set.WorldMinX + halfW, hi = set.WorldMaxX - halfW;
+                pos.x = lo > hi ? (set.WorldMinX + set.WorldMaxX) * 0.5f : Mathf.Clamp(pos.x, lo, hi);
+            }
+            walkCam.ForceCameraPosition(pos, walkCam.transform.rotation);
+        }
+
+        /// <summary>Half the visible width at the walk plane, for this camera's lens.</summary>
+        static float HalfWidth(CinemachineCamera cam, CinemachinePositionComposer composer)
+        {
+            float aspect = Camera.main != null ? Camera.main.aspect : 16f / 9f;
+            float dist = composer != null ? composer.CameraDistance : 13f;
+            return dist * Mathf.Tan(cam.Lens.FieldOfView * 0.5f * Mathf.Deg2Rad) * aspect;
         }
 
         void UpdateWalkFocus(bool snap)
@@ -155,11 +183,9 @@ namespace Puppet.Apartment
         void UpdateBounds()
         {
             if (set == null) return;
-            float aspect = Camera.main != null ? Camera.main.aspect : 16f / 9f;
             foreach (var (cam, composer, box) in confined)
             {
-                float dist = composer != null ? composer.CameraDistance : 13f;
-                float halfW = dist * Mathf.Tan(cam.Lens.FieldOfView * 0.5f * Mathf.Deg2Rad) * aspect;
+                float halfW = HalfWidth(cam, composer);
                 float lo = set.WorldMinX + halfW, hi = set.WorldMaxX - halfW;
                 if (lo > hi) lo = hi = (set.WorldMinX + set.WorldMaxX) * 0.5f;
                 box.center = new Vector3((lo + hi) * 0.5f, 0f, 0f);
