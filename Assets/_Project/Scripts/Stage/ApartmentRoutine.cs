@@ -27,10 +27,13 @@ namespace Puppet.Apartment
         public ApartmentSet set;
         public RectTransform keyboardRect;
         public SpeechBubble bubble;
+        public StageDirector director;
         public AudioSource sfx;
 
         [Header("Tasks (list order = the hand's preferred order)")]
         public List<Station> stations = new();
+        [Tooltip("Bedtime (night only): the let-go minigame, then sleep into the next morning.")]
+        public Station bedStation;
 
         [Header("Starting a task")]
         [Tooltip("First balloon appears this long after the camera starts moving in (share of the blend).")]
@@ -42,6 +45,14 @@ namespace Puppet.Apartment
         public string startFace = "Sleepy";
         [Tooltip("What Edmund says at the front door before the morning routine is done; the unfinished tasks follow.")]
         public string closedDoorLine = "Still need:";
+        [Tooltip("What Edmund says at the front door at night.")]
+        public string nightDoorLine = "Time for bed.";
+        [Tooltip("Seconds to fade to black / back when he falls asleep.")]
+        public float sleepFade = 1.2f;
+
+        /// <summary>Evening at home: only bedtime is available.</summary>
+        public bool Night { get; private set; }
+        UnityEngine.UI.Image fade;
 
         Station current;
         bool upWasDown, escWasDown;
@@ -54,6 +65,7 @@ namespace Puppet.Apartment
         {
             game.externalControl = true;
             foreach (var s in stations) s.Bind(game);
+            if (bedStation != null) bedStation.Bind(game);
             game.TaskSucceeded += OnTaskSucceeded;
             game.TaskFailed += OnTaskFailed;
             edmund.SetFace(startFace);
@@ -74,6 +86,23 @@ namespace Puppet.Apartment
                 s.BecameReady += OnReady;
                 s.BurntOver += OnBurnt;
             }
+            if (director != null)
+            {
+                director.NewDay += StartNewDay;
+                director.NightFall += StartNight;
+            }
+            if (canvasRoot != null)
+            {
+                // Full-screen black for falling asleep (on top of everything, never blocks input).
+                fade = new GameObject("Sleep Fade", typeof(RectTransform)).AddComponent<UnityEngine.UI.Image>();
+                fade.rectTransform.SetParent(canvasRoot, false);
+                fade.rectTransform.anchorMin = Vector2.zero;
+                fade.rectTransform.anchorMax = Vector2.one;
+                fade.rectTransform.offsetMin = fade.rectTransform.offsetMax = Vector2.zero;
+                fade.color = new Color(0f, 0f, 0f, 0f);
+                fade.raycastTarget = false;
+                fade.transform.SetAsLastSibling();
+            }
             if (sfx == null) sfx = gameObject.AddComponent<AudioSource>();
             ding = ProceduralAudio.Arpeggio(880f, 0.35f);
             fizzle = ProceduralAudio.Blip(110f, 0.35f, 0.5f);
@@ -89,8 +118,60 @@ namespace Puppet.Apartment
             ScreenShake.Add(0.2f);
         }
 
+        /// <summary>Carried home from the street: evening in the apartment, only bedtime is left.</summary>
+        void StartNight()
+        {
+            Night = true;
+            set.night = true;
+            foreach (var s in stations) if (s.kind == StationKind.Accordion) s.ReturnProp();
+            heldAccordion = null; // he puts the accordion back on its chair
+            bedStation?.ResetForNewDay();
+            set.exitOpen = false;
+            edmund.SetFace(startFace);
+        }
+
+        /// <summary>He fell asleep: fade out, next morning, fade in on his bed.</summary>
+        IEnumerator Sleep()
+        {
+            walker.inputEnabled = false;
+            edmund.SetFace("Sleepy");
+            for (float t = 0f; t < 1f; t += Time.deltaTime / sleepFade) { SetFade(Mathf.SmoothStep(0f, 1f, t)); yield return null; }
+            SetFade(1f);
+
+            Night = false;
+            set.night = false;
+            director.AdvanceDay(); // -> StartNewDay: tasks reset, calendar flips
+            set.ApplyLighting(director.sun, director.cam);
+            walker.Teleport(set.LandingX);
+            yield return new WaitForSeconds(0.5f);
+
+            for (float t = 0f; t < 1f; t += Time.deltaTime / sleepFade) { SetFade(1f - Mathf.SmoothStep(0f, 1f, t)); yield return null; }
+            SetFade(0f);
+            walker.inputEnabled = true;
+        }
+
+        void SetFade(float a)
+        {
+            if (fade != null) fade.color = new Color(0f, 0f, 0f, a);
+        }
+
+        /// <summary>A new morning: the routine starts over.</summary>
+        void StartNewDay(int day)
+        {
+            foreach (var s in stations) s.ResetForNewDay();
+            heldAccordion = null; // back on its chair
+            set.SetDay(day);
+            set.exitOpen = false;
+            edmund.SetFace(startFace);
+        }
+
         void OnDestroy()
         {
+            if (director != null)
+            {
+                director.NewDay -= StartNewDay;
+                director.NightFall -= StartNight;
+            }
             if (game == null) return;
             game.TaskSucceeded -= OnTaskSucceeded;
             game.TaskFailed -= OnTaskFailed;
@@ -104,24 +185,32 @@ namespace Puppet.Apartment
             // Which task is Edmund standing at?
             Station here = null;
             float best = float.MaxValue;
-            if (current == null && walker.set == set)
-                foreach (var s in stations)
+            if (current == null && walker.set == set && walker.inputEnabled)
+            {
+                if (Night)
                 {
-                    if (!s.Available) continue;
-                    float d = Mathf.Abs(x - s.StandX);
-                    if (d < s.triggerRange && d < best) { best = d; here = s; }
+                    if (bedStation != null && bedStation.Available && Mathf.Abs(x - bedStation.StandX) < bedStation.triggerRange) here = bedStation;
                 }
+                else
+                    foreach (var s in stations)
+                    {
+                        if (!s.Available) continue;
+                        float d = Mathf.Abs(x - s.StandX);
+                        if (d < s.triggerRange && d < best) { best = d; here = s; }
+                    }
+            }
 
-            var guide = NextStation();
+            var guide = Night ? bedStation : NextStation();
             foreach (var s in stations)
-                s.SetHighlight(current != null ? 0f : s == here ? 1f : s == guide ? 0.5f : 0f);
+                s.SetHighlight(current != null || Night ? 0f : s == here ? 1f : s == guide ? 0.5f : 0f);
+            bedStation?.SetHighlight(current != null || !Night ? 0f : here == bedStation ? 1f : 0.5f);
 
             // At a task: Edmund says his line; Up starts it. Walking on leaves it for later.
             // At the front door before the routine is done: he says so (the Guide shows what's left).
             float doorX = set.exitOnLeft ? set.WalkMinX : set.WalkMaxX;
-            bool atClosedDoor = !AllDone && current == null && walker.set == set && Mathf.Abs(x - doorX) < 0.8f;
+            bool atClosedDoor = (Night || !AllDone) && current == null && walker.set == set && Mathf.Abs(x - doorX) < 0.8f;
             if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.CurrentLine, upKeyHint: true);
-            else if (atClosedDoor && walker.inputEnabled) bubble?.Show(edmund.transform, StillToDo(), upKeyHint: false);
+            else if (atClosedDoor && walker.inputEnabled) bubble?.Show(edmund.transform, Night ? nightDoorLine : StillToDo(), upKeyHint: false);
             else bubble?.Hide();
             var kb = UnityEngine.InputSystem.Keyboard.current;
             bool upDown = kb != null && kb.upArrowKey.isPressed;
@@ -134,7 +223,7 @@ namespace Puppet.Apartment
             escWasDown = escDown;
 
             // Once everything is done the front door opens (StageDirector carries him out).
-            set.exitOpen = AllDone;
+            set.exitOpen = !Night && AllDone;
             UpdateDoor();
 
             // Keyboard rides the same ease-in-out as the camera blend.
@@ -221,6 +310,13 @@ namespace Puppet.Apartment
             current = null;
             s.Succeed();
             if (s.Done) edmund.SetFace(s.faceOnDone);
+            if (s == bedStation)
+            {
+                walker.holdAtX = null;
+                stageCam.EndTask();
+                StartCoroutine(Sleep());
+                return;
+            }
             walker.holdAtX = null;
             walker.inputEnabled = true;
             stageCam.EndTask();
@@ -246,7 +342,7 @@ namespace Puppet.Apartment
             var glow = door != null ? door.Find("Glow")?.GetComponent<SpriteRenderer>() : null;
             if (glow == null) return;
             var c = glow.color;
-            c.a = AllDone ? 0.35f + 0.15f * Mathf.Sin(Time.time * 4f) : 0f;
+            c.a = !Night && AllDone ? 0.35f + 0.15f * Mathf.Sin(Time.time * 4f) : 0f;
             glow.color = c;
         }
     }

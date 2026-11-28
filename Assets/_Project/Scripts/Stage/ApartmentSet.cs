@@ -17,6 +17,46 @@ namespace Puppet.Apartment
         static readonly Color Wood = new(0.4f, 0.27f, 0.18f);
         public Transform FrontDoor { get; private set; }
 
+        [Header("Night")]
+        [Tooltip("Evening / bedtime: dark, purple moonlight through the bedroom window.")]
+        public bool night;
+        public Color nightBackground = new(0.03f, 0.02f, 0.06f);
+        public Color nightAmbient = new(0.17f, 0.13f, 0.27f);
+        public Color moonColor = new(0.6f, 0.42f, 1f);
+        Renderer windowGlass;
+        Light moonLight;
+        SpriteRenderer moonBeam;
+        static readonly Color DayGlass = new(0.72f, 0.85f, 1f);
+        static readonly Color NightGlass = new(0.42f, 0.3f, 0.75f);
+
+        /// <summary>Coming home in the evening: he's lowered just inside the front door.</summary>
+        public override float EveningLandingX => X0 + 13.6f;
+
+        public override void ApplyLighting(Light sun, Camera cam)
+        {
+            base.ApplyLighting(sun, cam);
+            if (night)
+            {
+                RenderSettings.ambientLight = nightAmbient;
+                if (cam != null) cam.backgroundColor = nightBackground;
+                if (sun != null) { sun.color = moonColor; sun.intensity = 0.3f; }
+            }
+            if (windowGlass != null) windowGlass.material.color = night ? NightGlass : DayGlass;
+            if (windowGlass != null) windowGlass.material.SetColor("_BaseColor", night ? NightGlass : DayGlass);
+            if (moonLight != null) moonLight.enabled = night;
+            if (moonBeam != null) moonBeam.enabled = night;
+        }
+        TextMesh calendarDay, calendarNumber;
+
+        static readonly string[] DayNames = { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" };
+
+        /// <summary>Day 1 = Monday the 1st.</summary>
+        public void SetDay(int day)
+        {
+            if (calendarDay != null) calendarDay.text = DayNames[(day - 1) % 7];
+            if (calendarNumber != null) calendarNumber.text = day.ToString();
+        }
+
         void Reset() { minX = -13f; maxX = 17f; landingX = -2.2f; exitOnLeft = false; }
 
         protected override void Build()
@@ -33,7 +73,14 @@ namespace Puppet.Apartment
 
             // ---- Bedroom: Deniz's Home set (bed in the middle = where the hand lowers Edmund) ----
             Prims.Box(r, "WindowFrame", new Vector3(-0.6f, 2.6f, 2.48f), new Vector3(2.0f, 1.4f, 0.05f), new Color(0.9f, 0.9f, 0.88f));
-            Prims.GlowBox(r, "WindowGlass", new Vector3(-0.6f, 2.6f, 2.45f), new Vector3(1.8f, 1.2f, 0.04f), new Color(0.72f, 0.85f, 1f));
+            windowGlass = Prims.GlowBox(r, "WindowGlass", new Vector3(-0.6f, 2.6f, 2.45f), new Vector3(1.8f, 1.2f, 0.04f), DayGlass).GetComponent<Renderer>();
+            // Night: purple moonlight spilling through the window, and a soft beam down to the floor.
+            moonLight = Prims.PointLight(r, new Vector3(-0.6f, 2.3f, 1.6f), moonColor, 6f, 2.2f);
+            moonLight.enabled = false;
+            moonBeam = InkArt.Add("MoonBeam", r, InkArt.Glow(), new Vector3(-0.2f, 1.4f, 2.0f), -6, new Color(moonColor.r, moonColor.g, moonColor.b, 0.22f));
+            moonBeam.transform.localScale = new Vector3(2.4f, 4.2f, 1f);
+            moonBeam.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+            moonBeam.enabled = false;
             Prims.Box(r, "WindowBar", new Vector3(-0.6f, 2.6f, 2.42f), new Vector3(0.05f, 1.2f, 0.03f), new Color(0.9f, 0.9f, 0.88f));
 
             Prims.Box(r, "BedFrame", new Vector3(-3.2f, 0.25f, 1.2f), new Vector3(2.4f, 0.5f, 1.4f), Wood);
@@ -47,8 +94,8 @@ namespace Puppet.Apartment
             Prims.Label(r, "07:00", new Vector3(-5.3f, 0.8f, 1.42f), 0.02f, new Color(1f, 0.3f, 0.2f));
 
             Prims.Box(r, "Calendar", new Vector3(1.0f, 2.3f, 2.47f), new Vector3(0.7f, 0.8f, 0.02f), Color.white);
-            Prims.Label(r, "MON", new Vector3(1.0f, 2.45f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
-            Prims.Label(r, "1", new Vector3(1.0f, 2.15f, 2.44f), 0.05f, Color.black);
+            calendarDay = Prims.Label(r, "MON", new Vector3(1.0f, 2.45f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
+            calendarNumber = Prims.Label(r, "1", new Vector3(1.0f, 2.15f, 2.44f), 0.05f, Color.black);
 
             // ---- Bathroom: mirror + sink (the shower station adds itself) ----
             Prims.Box(r, "Mirror", new Vector3(-7.8f, 2.2f, 2.47f), new Vector3(0.7f, 0.9f, 0.03f), new Color(0.75f, 0.85f, 0.9f));

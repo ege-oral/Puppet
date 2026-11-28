@@ -22,13 +22,15 @@ namespace Puppet.Prototype
         public bool perfect;
         /// <summary>Onboarding balloon: never pops, just waits.</summary>
         public bool patient;
+        /// <summary>Release phase: this held balloon is the one to let go of now.</summary>
+        public bool releaseNow;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
             Mathf.Clamp01((float)((beat - spawnBeat) / Math.Max(0.0001, popBeat - spawnBeat)));
     }
 
-    public enum StepType { Grab, Resist, Swap }
+    public enum StepType { Grab, Resist, Swap, Release }
 
     /// <summary>One self-contained balloon sequence that a world object (shower, stove...) asks for.</summary>
     [Serializable]
@@ -46,6 +48,8 @@ namespace Puppet.Prototype
         public float beatsPerBalloon = 3f;
         [Tooltip("Completed caps stay lit until every key is let go.")]
         public bool waitForRelease = true;
+        [Tooltip("After everything is held, let go of the keys one at a time, in the order shown (bedtime).")]
+        public bool releaseAfter;
     }
 
     public class Step
@@ -209,6 +213,14 @@ namespace Puppet.Prototype
                     patient = spec.patient && !cursed,
                 });
                 steps.Add(new Step { type = cursed ? StepType.Resist : StepType.Grab, balloon = i });
+            }
+            if (spec.releaseAfter)
+            {
+                // Then let go of them one by one, in a shuffled order.
+                var order = new List<int>();
+                for (int i = 0; i < balloons.Count; i++) if (balloons[i].kind == BalloonKind.Normal) order.Add(i);
+                for (int i = order.Count - 1; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); (order[i], order[j]) = (order[j], order[i]); }
+                foreach (int i in order) steps.Add(new Step { type = StepType.Release, balloon = i });
             }
 
             StartAttempt(clock.IsRunning ? Math.Ceiling(Beat + 0.25) : double.MinValue);
@@ -553,6 +565,7 @@ namespace Puppet.Prototype
             {
                 b.key = b.originalKey;
                 b.state = BalloonState.Hidden;
+                b.releaseNow = false;
             }
             stepIndex = 0;
             LayoutIndex = 0;
@@ -567,7 +580,7 @@ namespace Puppet.Prototype
             for (int i = 0; i < balloons.Count; i++)
             {
                 var b = balloons[i];
-                if (b.state != BalloonState.Held || kbNow[b.key].isPressed) continue;
+                if (b.state != BalloonState.Held || kbNow[b.key].isPressed || b.releaseNow) continue;
                 if (b.patient) Regress(i);
                 else Fail(b, "Let go!");
                 return;
@@ -596,7 +609,15 @@ namespace Puppet.Prototype
                 cur.popBeat = cur.patient ? double.MaxValue
                     : cur.spawnBeat + (task != null ? task.beatsPerBalloon : Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
 
-                if (step.type == StepType.Swap)
+                if (step.type == StepType.Release)
+                {
+                    cur.releaseNow = true;
+                    cur.popBeat = double.MaxValue; // calm: no timer, just don't let go of the wrong one
+                    LayoutIndex = step.balloon;
+                    sfx.pitch = 0.8f;
+                    sfx.PlayOneShot(spawnClip, 0.5f);
+                }
+                else if (step.type == StepType.Swap)
                 {
                     cur.swapFrom = cur.key;
                     cur.key = step.swapTo;
@@ -647,6 +668,18 @@ namespace Puppet.Prototype
                     {
                         if (step.type == StepType.Grab) SuspectGhost(cur);
                         Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
+                    }
+                    break;
+
+                case StepType.Release:
+                    if (!kbNow[cur.key].isPressed)
+                    {
+                        cur.releaseNow = false;
+                        cur.state = BalloonState.Released; // floats away
+                        sfx.pitch = 0.75f;
+                        sfx.PlayOneShot(grabClip, 0.35f);
+                        BalloonLetGo?.Invoke(cur);
+                        Advance(beat);
                     }
                     break;
 

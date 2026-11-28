@@ -62,12 +62,28 @@ namespace Puppet.PrototypeEditor
             office.landingX = 0f;
             office.exitOnLeft = false;
             office.exitOpen = true;
-            office.exitScene = "Efe's Scene Puppet"; // street: still its own scene for now
+            office.exitScene = "";
             office.background = new Color(0.05f, 0.06f, 0.07f);
             office.ambient = new Color(0.42f, 0.46f, 0.5f);
             office.sunColor = new Color(0.88f, 0.95f, 1f);
             office.sunIntensity = 0.9f;
             set.exitTo = office;
+
+            // The evening street: Mortimer's pawnshop, the busking spot. Leaving it ends the day.
+            var street = new GameObject("Set: Street").AddComponent<StreetSet>();
+            street.transform.position = new Vector3(120f, 0f, 0f);
+            street.minX = -14f;
+            street.maxX = 14f;
+            street.landingX = 0.5f;
+            street.exitOnLeft = false;
+            street.exitOpen = true;
+            street.endsDay = true;
+            street.exitTo = set; // home to bed: the next morning
+            street.background = new Color(0.07f, 0.08f, 0.16f);
+            street.ambient = new Color(0.38f, 0.36f, 0.48f);
+            street.sunColor = new Color(1f, 0.72f, 0.5f);
+            street.sunIntensity = 0.7f;
+            office.exitTo = street;
 
             // Edmund.
             var puppet = new GameObject("Puppet (Edmund)");
@@ -208,6 +224,14 @@ namespace Puppet.PrototypeEditor
             routine.keyboardRect = kbRect;
             routine.stations = stations;
 
+            // Bedtime (night only): hold the day's keys, then let go of them one by one.
+            var bed = MakeStation(set.transform, "Bed", StationKind.Bed, -2.6f, "Sleepy", k, new TaskSpec
+            {
+                name = "Bedtime", length = 4, beatsPerBalloon = 4f, waitForRelease = false, releaseAfter = true,
+            });
+            bed.nightOnly = true;
+            routine.bedStation = bed;
+
             var bubble = new GameObject("Speech Bubble").AddComponent<SpeechBubble>();
             bubble.gameObject.SetActive(false); // Awake builds the UI: set refs first
             bubble.canvasRoot = (RectTransform)canvas.transform;
@@ -222,6 +246,7 @@ namespace Puppet.PrototypeEditor
             director.current = set;
             director.sun = sun;
             director.cam = cam;
+            routine.director = director;
 
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
@@ -244,6 +269,7 @@ namespace Puppet.PrototypeEditor
             { StationKind.Coffee, "Coffee. Now." },
             { StationKind.Breakfast, "Eggs!" },
             { StationKind.Accordion, "My old friend." },
+            { StationKind.Bed, "Bedtime..." },
         };
 
         static void MakeTimed(Station s, float cook, float window, string readyLine, string burntLine, TaskSpec finish, TaskSpec burnt)
@@ -275,6 +301,7 @@ namespace Puppet.PrototypeEditor
                 StationKind.Shower => "shower",
                 StationKind.Coffee => "coffee",
                 StationKind.Breakfast => "breakfast",
+                StationKind.Bed => "sleep",
                 _ => "accordion",
             };
             return s;

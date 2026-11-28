@@ -28,6 +28,9 @@ namespace Puppet.Apartment
         [Tooltip("...or a scene to load once he is lifted out (placeholder for sets not built yet).")]
         public string exitScene;
 
+        [Tooltip("Leaving this set ends the day: the hand carries him home for the night.")]
+        public bool endsDay;
+
         [Header("Lighting")]
         public Color background = new(0.08f, 0.07f, 0.1f);
         public Color ambient = new(0.45f, 0.42f, 0.5f);
@@ -40,6 +43,8 @@ namespace Puppet.Apartment
         public float WalkMinX => WorldMinX + wallPadding;
         public float WalkMaxX => WorldMaxX - wallPadding;
         public float LandingX => X0 + landingX;
+        /// <summary>Where he's lowered when coming home in the evening (defaults to the normal landing).</summary>
+        public virtual float EveningLandingX => LandingX;
 
         bool built;
 

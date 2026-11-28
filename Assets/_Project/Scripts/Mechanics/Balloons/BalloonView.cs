@@ -191,7 +191,9 @@ namespace Puppet.Prototype
                 if (!visible) continue;
 
                 bool cursed = b != null && b.kind == BalloonKind.Cursed;
-                bool pressedArt = state is BalloonState.Held or BalloonState.Released;
+                // A held cap that's to be let go of turns back to cream: "lift this finger".
+                bool releaseCue = b != null && b.releaseNow && state == BalloonState.Held;
+                bool pressedArt = state is BalloonState.Held or BalloonState.Released && !releaseCue;
                 if (b != null) SetArt(s, b.key, pressedArt);
 
                 Vector2 target = new((i - game.LayoutIndex) * spacing, 0f);
@@ -248,6 +250,13 @@ namespace Puppet.Prototype
                     case BalloonState.Held:
                         scale = 0.9f + Mathf.Sin(Time.time * 6f + i) * 0.025f + beatPulse * 0.05f;
                         rot = Mathf.Sin(Time.time * 2f + i) * 2f;
+                        if (releaseCue)
+                        {
+                            // Let go of this one: it brightens, swells gently and floats up a little.
+                            scale = 1.02f + Mathf.Sin(Time.time * 4f) * 0.06f;
+                            offset = new Vector2(0f, 26f + Mathf.Sin(Time.time * 3f) * 8f);
+                            rot = 0f;
+                        }
                         if (s.perfectTime >= 0f)
                         {
                             // PERFECT: white flash + pop + gold tag, fading out.

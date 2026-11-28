@@ -27,6 +27,19 @@ namespace Puppet.Apartment
         public float hangSeconds = 0.25f;
 
         public bool Busy { get; private set; }
+        /// <summary>Day 1 = Monday. Goes up when Edmund leaves a set that ends the day.</summary>
+        public int Day { get; private set; } = 1;
+        /// <summary>Fired when a new day starts (after he slept).</summary>
+        public event System.Action<int> NewDay;
+        /// <summary>Fired while Edmund is up in the dark on his way home in the evening.</summary>
+        public event System.Action NightFall;
+
+        /// <summary>Next morning (called once Edmund has fallen asleep).</summary>
+        public void AdvanceDay()
+        {
+            Day++;
+            NewDay?.Invoke(Day);
+        }
         /// <summary>Fired when Edmund has landed in a new set.</summary>
         public event System.Action<StageSet> Arrived;
 
@@ -73,8 +86,10 @@ namespace Puppet.Apartment
                 yield break;
             }
 
-            // Out of sight above the sets: swap.
-            float newX = to.LandingX;
+            // Out of sight above the sets: swap (coming home in the evening, it's night there).
+            bool evening = current.endsDay;
+            if (evening) NightFall?.Invoke();
+            float newX = evening ? to.EveningLandingX : to.LandingX;
             float delta = newX - x;
             walker.holdAtX = null;
             walker.Teleport(newX);

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Puppet.Apartment
 {
-    public enum StationKind { Shower, Coffee, Breakfast, Accordion }
+    public enum StationKind { Shower, Coffee, Breakfast, Accordion, Bed }
 
     /// <summary>Idle → (timed tasks: Cooking → Ready → Burnt) → Done.</summary>
     public enum StationPhase { Idle, Cooking, Ready, Burnt, Done }
@@ -24,6 +24,8 @@ namespace Puppet.Apartment
         public float triggerRange = 1.2f;
         [Tooltip("Short name used when Edmund lists what's left (\"shower\", \"coffee\"...).")]
         public string todoName = "";
+        [Tooltip("Only available at night (bedtime); hidden from the morning routine.")]
+        public bool nightOnly;
         [Tooltip("What Edmund says when he walks up to it (speech bubble).")]
         public string line = "";
         [Tooltip("Edmund's face once this is done (art.expressions name).")]
@@ -92,9 +94,46 @@ namespace Puppet.Apartment
             glow.transform.localScale = Vector3.one * 5f;
             if (deniz3D) BuildProp3D();
             else BuildProp();
+            if (Prop != null) { propParent = Prop.parent; propLocalPos = Prop.localPosition; propLocalRot = Prop.localRotation; }
         }
 
         public void Bind(BalloonGame g) => game = g;
+
+        Transform propParent;
+        Vector3 propLocalPos;
+        Quaternion propLocalRot;
+
+        /// <summary>Put the prop back where it started (the accordion back on its chair).</summary>
+        public void ReturnProp()
+        {
+            if (Prop == null || propParent == null) return;
+            Prop.SetParent(propParent, false);
+            Prop.localPosition = propLocalPos;
+            Prop.localRotation = propLocalRot;
+        }
+
+        /// <summary>A new morning: everything back to untouched (the accordion back on its chair).</summary>
+        public void ResetForNewDay()
+        {
+            Phase = StationPhase.Idle;
+            phaseTime = 0f;
+            Active = false;
+            boilOver = 0f;
+            emitTimer = 0f;
+            if (result != null) result.gameObject.SetActive(false);
+            if (flame != null) flame.gameObject.SetActive(false);
+            if (dust != null)
+            {
+                dust.gameObject.SetActive(true);
+                foreach (Transform d in dust) d.gameObject.SetActive(true);
+            }
+            if (Prop != null && propParent != null)
+            {
+                Prop.SetParent(propParent, false);
+                Prop.localPosition = propLocalPos;
+                Prop.localRotation = propLocalRot;
+            }
+        }
 
         /// <summary>0 = off, 0.5 = the hand's Guide ("do this next", soft pulse),
         /// 1 = Edmund stands in range: stop here and it starts (bright + wobble).</summary>

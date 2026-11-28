@@ -27,7 +27,7 @@ namespace Puppet.Prototype
                  "lands on the wall behind Edmund, not in the dark above the set.")]
         public Vector2 shadowOffset = new(1.3f, -2.5f);
         public float shadowScale = 2.2f;
-        [Range(0f, 1f)] public float shadowAlpha = 0.35f;
+        [Range(0f, 1f)] public float shadowAlpha = 0.5f;
 
         [Header("Motion")]
         [Tooltip("Seconds the hand lags behind the bar (a hand, not a rigid mount).")]
@@ -128,9 +128,13 @@ namespace Puppet.Prototype
                     c.a = Mathf.Clamp01(edge);
                     handPx[y * W + x] = c;
                 }
-                // Shadow: same silhouette, soft edge.
-                float soft = Mathf.Clamp01(-d / (px * 10f) + 0.5f);
-                shadowPx[y * W + x] = new Color(0f, 0f, 0f, soft);
+                // Shadow: same silhouette, a lighter fill with a soft darker outline along the
+                // edge (reads as a hand, not a blob), feathering out a few pixels past it.
+                float dp = d / px;                                         // pixels from the edge (negative inside)
+                float fill = Mathf.Clamp01(-dp / 8f + 0.5f) * 0.62f;       // body of the shadow
+                float rim = Mathf.Exp(-(dp + 2f) * (dp + 2f) / 18f);       // soft line just inside the edge
+                float a = Mathf.Clamp01(fill + rim * 0.55f);
+                shadowPx[y * W + x] = new Color(0f, 0f, 0f, a);
             }
 
             float ppu = W / worldWidth;
