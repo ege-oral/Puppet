@@ -2,6 +2,9 @@ using System;
 
 namespace Puppet.Prototype
 {
+    /// <summary>How well a key was hit (Dropped = released too early).</summary>
+    public enum Judgement { Perfect, Good, Miss, Dropped }
+
     /// <summary>
     /// Mode-agnostic feedback bus, so the puppet / camera react the same way no matter
     /// which input prototype (chart, balloon, ...) is driving them.
