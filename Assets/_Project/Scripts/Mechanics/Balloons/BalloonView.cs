@@ -58,7 +58,7 @@ namespace Puppet.Prototype
             public float perfectTime = -1f;
             public RectTransform pips;   // double-press letter: two dots under the cap
             public Image[] pipDots;
-            public float tapFlash;       // 1 on the first tap of a double-press letter, fading
+            public float tapFlash;       // double-press: 0 on the first tap, rising to 1 as its dot fades to gold
         }
 
         static readonly Color Gold = new(1f, 0.82f, 0.3f);
@@ -136,8 +136,7 @@ namespace Puppet.Prototype
             if (b.taps == 0) return; // the first tap was forgotten (too slow): the dot just goes dark
             var list = game.Balloons;
             for (int i = 0; i < list.Count && i < slots.Count; i++)
-                if (list[i] == b) slots[i].tapFlash = 1f;
-            keyboard?.GetView(b.key)?.Shake(0.4f);
+                if (list[i] == b) slots[i].tapFlash = 0f; // the dot fades in from here (no bump, no shake)
         }
 
         void OnGrabbed(Balloon b)
@@ -258,12 +257,7 @@ namespace Puppet.Prototype
                         {
                             tint = Color.Lerp(Color.white, DangerTint, p * p);
                             rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
-                        }
-                        // Double-press: the first tap gives the cap a little bump.
-                        if (s.tapFlash > 0f)
-                        {
-                            s.tapFlash = Mathf.Max(0f, s.tapFlash - Time.deltaTime / 0.2f);
-                            scale *= 1f + 0.15f * Mathf.Sin(s.tapFlash * Mathf.PI);
+                            if (b.doubleTap) rot *= 0.4f; // calmer: it stays up longer (two presses)
                         }
                         break;
                     }
@@ -361,7 +355,13 @@ namespace Puppet.Prototype
                 s.pips.gameObject.SetActive(showPips);
                 if (showPips)
                     for (int d = 0; d < s.pipDots.Length; d++)
-                        s.pipDots[d].color = d < b.taps ? Gold : new Color(Cream.r, Cream.g, Cream.b, 0.45f);
+                    {
+                        var off = new Color(Cream.r, Cream.g, Cream.b, 0.45f);
+                        // A pressed dot fades softly to gold over 0.25 s.
+                        float lit = d < b.taps ? Mathf.SmoothStep(0f, 1f, s.tapFlash) : 0f;
+                        s.pipDots[d].color = Color.Lerp(off, Gold, lit);
+                    }
+                if (showPips && b.taps > 0) s.tapFlash = Mathf.Min(1f, s.tapFlash + Time.deltaTime / 0.25f);
                 s.root.localRotation = Quaternion.Euler(tilt, 0, rot);
                 s.capTilt.Tilt = tilt;
                 s.faceTilt.Tilt = tilt;

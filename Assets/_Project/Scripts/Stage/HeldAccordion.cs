@@ -11,7 +11,7 @@ namespace Puppet.Apartment
     public class HeldAccordion : MonoBehaviour
     {
         [Tooltip("Sorting order of the accordion while carried: above Edmund's torso (12), below his strings (14).")]
-        public int carriedOrder = 13;
+        public int carriedOrder = 15;
         [Tooltip("Where the bellows start / end in the drawing (0..1 of its width).")]
         [Range(0f, 1f)] public float bellowsFrom = 0.38f, bellowsTo = 0.815f;
 
