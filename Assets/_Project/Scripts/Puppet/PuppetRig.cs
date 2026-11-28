@@ -257,6 +257,12 @@ namespace Puppet.Prototype
         /// <summary>String anchor (0-3 limbs, 4 head): a drawn hand can take them onto its own bar.</summary>
         public Transform Anchor(int i) => anchors[i];
 
+        /// <summary>Where string <paramref name="i"/> ties onto Edmund (wrist, knee, head).</summary>
+        public Vector3 StringBottom(int i) => i < 4 ? tips[i].position : headTip.position;
+
+        /// <summary>String <paramref name="i"/>'s object (inactive once it's gone).</summary>
+        public Transform StringTransform(int i) => strings[i];
+
         /// <summary>The hand art carries its own control bar: hide ours (the anchors keep working).</summary>
         public void HideBarArt()
         {

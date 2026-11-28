@@ -29,6 +29,8 @@ namespace Puppet.Prototype
         public Sprite sleeveArt;
         // Ring screws on the drawn bar (x from left, y from top, 0..1), as in Deniz's EdmundPuppet.
         static readonly Vector2 RingL = new(0.109f, 0.773f), RingR = new(0.886f, 0.775f), RingB = new(0.494f, 0.95f);
+        const float BarUnderV = 0.71f; // the drawn bar's underside (sprite v, from the top), between the rings
+        float drawnH;
         // The sleeve's span at the top edge of the drawing.
         const float SleeveX0 = 0.449f, SleeveX1 = 0.827f;
         Vector3 gripOffset; // drawn bar point -> hand transform (local, drawing units)
@@ -48,6 +50,8 @@ namespace Puppet.Prototype
         public Vector2 shadowOffset = new(1.3f, -2.5f);
         public float shadowScale = 2.2f;
         [Range(0f, 1f)] public float shadowAlpha = 0.5f;
+        [Tooltip("Edmund's own small shadow: its offset from him on the wall.")]
+        public Vector2 edmundShadowOffset = new(0.4f, -0.25f);
 
         [Header("Motion")]
         [Tooltip("Seconds the hand lags behind the bar (a hand, not a rigid mount).")]
@@ -126,6 +130,9 @@ namespace Puppet.Prototype
                 shadow.transform.localScale = hand.transform.localScale * shadowScale;
             }
             baseShadowScale = shadowScale;
+            // Edmund casts a small shadow on the same wall, from the same light.
+            if (castShadow && rig != null && rig.GetComponent<PuppetShadow>() == null)
+                rig.gameObject.AddComponent<PuppetShadow>().Init(rig.transform, wallZ, edmundShadowOffset, this);
             baseHandScale = hand.transform.localScale;
             SetupFingers();
             Snap();
@@ -223,6 +230,7 @@ namespace Puppet.Prototype
             gripOffset = (l + r) * 0.5f;
             rig.HideBarArt();
             drawnW = nativeW;
+            drawnH = nativeH;
             if (gripArt != null)
             {
                 grip = new GameObject("Grip").AddComponent<SpriteRenderer>();
@@ -265,6 +273,30 @@ namespace Puppet.Prototype
 
         /// <summary>The hand itself (for the big hand of the finale).</summary>
         public Sprite HandSprite => hand != null ? hand.sprite : null;
+
+        /// <summary>Where a point on the hand (e.g. a string ring) falls on the hand's wall shadow.</summary>
+        public bool TryShadowOf(Vector3 worldOnHand, out Vector3 onWall)
+        {
+            onWall = default;
+            if (shadow == null || hand == null) return false;
+            onWall = shadow.transform.TransformPoint(hand.transform.InverseTransformPoint(worldOnHand));
+            return true;
+        }
+
+        /// <summary>
+        /// The point on the underside of the drawn bar straight above <paramref name="worldOnHand"/>
+        /// (the leg strings hang from the bar itself, between the end rings).
+        /// </summary>
+        public Vector3 OnBarUnderside(Vector3 worldOnHand)
+        {
+            if (handArt == null || hand == null || drawnH <= 0f) return worldOnHand;
+            var l = hand.transform.InverseTransformPoint(worldOnHand);
+            l.y = (0.5f - BarUnderV) * drawnH;
+            return hand.transform.TransformPoint(l);
+        }
+
+        /// <summary>How dark the hand's shadow is right now (0..1).</summary>
+        public float ShadowAlpha => shadow != null ? shadow.color.a : 0f;
 
         /// <summary>The hand's silhouette (for the shadow that sweeps over the screen).</summary>
         public Sprite ShadowSprite => shadow != null ? shadow.sprite : hand != null ? hand.sprite : null;
