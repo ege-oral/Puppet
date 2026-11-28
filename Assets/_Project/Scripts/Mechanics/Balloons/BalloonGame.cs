@@ -26,6 +26,12 @@ namespace Puppet.Prototype
         public bool releaseNow;
         /// <summary>This attempt already swapped this balloon to a new letter for free because of keyboard ghosting.</summary>
         public bool ghostRerolled;
+        /// <summary>Double-press letter: tap the key once, then press it again (and hold) to grab it.</summary>
+        public bool doubleTap;
+        /// <summary>Double-press letter: taps already made this attempt (0 or 1; the second press grabs).</summary>
+        public int taps;
+        /// <summary>Real time of the first tap (for <see cref="BalloonGame.doubleTapWindow"/>).</summary>
+        public float tapTime;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
@@ -44,6 +50,8 @@ namespace Puppet.Prototype
         public int length = 3;
         [Tooltip("Indices (into the letters) that are cursed: DON'T press, let them pop.")]
         public int[] cursedIndices = Array.Empty<int>();
+        [Tooltip("Indices (into the letters) that are double-press: tap once, then press again and hold. Ignored on cursed letters and whole words.")]
+        public int[] doubleIndices = Array.Empty<int>();
         [Tooltip("Never pop (lesson-1 style). Letting go just deflates back.")]
         public bool patient;
         [Tooltip("Beats until a balloon pops (ignored when patient).")]
@@ -181,6 +189,12 @@ namespace Puppet.Prototype
         public event Action<TaskSpec> TaskSucceeded;
         public event Action<TaskSpec> TaskFailed;
 
+        [Header("Double-press letters")]
+        [Tooltip("Seconds allowed between the two presses of a double-press letter. Too slow: the first tap is forgotten (press twice again). 0 = only the balloon's own timer.")]
+        public float doubleTapWindow = 0.6f;
+        /// <summary>The first press of a double-press letter landed (the second one grabs it).</summary>
+        public event Action<Balloon> BalloonTapped;
+
         /// <summary>Run one task sequence (shower, coffee...). Retries on failure until it succeeds.</summary>
         public void RunTask(TaskSpec spec)
         {
@@ -216,11 +230,13 @@ namespace Puppet.Prototype
             for (int i = 0; i < keys.Count; i++)
             {
                 bool cursed = spec.cursedIndices != null && Array.IndexOf(spec.cursedIndices, i) >= 0;
+                bool dbl = !cursed && !spec.allAtOnce && spec.doubleIndices != null && Array.IndexOf(spec.doubleIndices, i) >= 0;
                 balloons.Add(new Balloon
                 {
                     key = keys[i], originalKey = keys[i], state = BalloonState.Hidden,
                     kind = cursed ? BalloonKind.Cursed : BalloonKind.Normal,
                     patient = spec.patient && !cursed,
+                    doubleTap = dbl,
                 });
                 steps.Add(new Step { type = cursed ? StepType.Resist : StepType.Grab, balloon = i });
             }
@@ -233,6 +249,10 @@ namespace Puppet.Prototype
                 foreach (int i in order) steps.Add(new Step { type = StepType.Release, balloon = i });
             }
 
+            // Caps that can pop grow on the beat: if the beat isn't going yet (no key pressed so far
+            // today, a dev skip...), they'd sit tiny and never grow. Start it now. Patient (lesson)
+            // caps don't need it: there, the first press starts the music.
+            if (!spec.patient) StartMusic();
             StartAttempt(clock.IsRunning ? Math.Ceiling(Beat + 0.25) : double.MinValue);
         }
 
@@ -650,6 +670,7 @@ namespace Puppet.Prototype
                 b.state = BalloonState.Hidden;
                 b.releaseNow = false;
                 b.ghostRerolled = false;
+                b.taps = 0;
             }
             stepIndex = 0;
             LayoutIndex = 0;
@@ -748,10 +769,30 @@ namespace Puppet.Prototype
             {
                 case StepType.Grab:
                 case StepType.Swap:
+                {
+                    bool needsTwo = cur.doubleTap && step.type == StepType.Grab;
+                    // Double-press: the second press came too late, so the first tap is forgotten.
+                    if (needsTwo && cur.taps > 0 && doubleTapWindow > 0f && Time.unscaledTime - cur.tapTime > doubleTapWindow)
+                    {
+                        cur.taps = 0;
+                        BalloonTapped?.Invoke(cur);
+                    }
                     // Lesson 1: a key that's still held from before counts (no lift-and-repress).
-                    if (GrabbedNow(cur.key) || (cur.patient && kbNow[cur.key].isPressed))
+                    if (GrabbedNow(cur.key) || (cur.patient && !needsTwo && kbNow[cur.key].isPressed))
                     {
                         freshPress.Remove(cur.key); // this press is used up
+                        if (needsTwo && cur.taps == 0)
+                        {
+                            // First tap: a light tick. Let go and press again to grab it.
+                            cur.taps = 1;
+                            cur.tapTime = Time.unscaledTime;
+                            StartMusic();
+                            sfx.pitch = 1.35f;
+                            sfx.PlayOneShot(grabClip, 0.3f);
+                            BalloonTapped?.Invoke(cur);
+                            break;
+                        }
+                        cur.taps = 0;
                         // The very first press starts the music.
                         bool clockWasRunning = clock.IsRunning;
                         StartMusic();
@@ -779,6 +820,7 @@ namespace Puppet.Prototype
                         Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
                     }
                     break;
+                }
 
                 case StepType.Release:
                     if (!kbNow[cur.key].isPressed)
@@ -893,6 +935,7 @@ namespace Puppet.Prototype
             }
 
             missed.ghostRerolled = true;
+            missed.taps = 0;
             double duration = missed.popBeat - missed.spawnBeat;
             missed.key = alt.Value;
             missed.spawnBeat = beat;

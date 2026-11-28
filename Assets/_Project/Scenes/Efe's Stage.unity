@@ -4561,12 +4561,14 @@ MonoBehaviour:
     beatsScale: 0.85
     minBeats: 1.8
     randomLetters: 1
+    doubles: 1
   - day: 3
     extraKeys: 2
     extraDonts: 2
     beatsScale: 0.7
     minBeats: 1.4
     randomLetters: 1
+    doubles: 2
   tutorial: 1
   firstHint: press and hold
   nextHint: hold, and press
@@ -9041,8 +9043,8 @@ Transform:
   m_GameObject: {fileID: 361915832}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 7.25, y: 1.3572071, z: 2.56}
-  m_LocalScale: {x: 0.8672249, y: 0.8672249, z: 0.8672249}
+  m_LocalPosition: {x: 5.4498, y: 1.3572071, z: 2.56}
+  m_LocalScale: {x: 1.0825567, y: 0.8672249, z: 0.8672249}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 374127441}
@@ -44443,7 +44445,7 @@ Sprite:
       height: 123.84776
     textureRectOffset: {x: 2.0761204, y: 2.0761204}
     atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 3136
+    settingsRaw: 64
     uvTransform: {x: 100, y: 64, z: 100, w: 64}
     downscaleMultiplier: 1
   m_AtlasRD:
