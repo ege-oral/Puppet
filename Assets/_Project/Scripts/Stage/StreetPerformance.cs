@@ -1,0 +1,230 @@
+using System.Collections;
+using System.Collections.Generic;
+using Puppet.Prototype;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Puppet.Apartment
+{
+    /// <summary>
+    /// Busking on the street: walk to the spot, Up to play. The thumb works the bellows (Space,
+    /// on the beat), the fingers play the melody (balloon phrases). Each phrase drops coins in the
+    /// hat, more for good bellows. Once per day; Esc stops early and keeps what was earned.
+    /// </summary>
+    public class StreetPerformance : MonoBehaviour
+    {
+        [Header("Scene refs")]
+        public BalloonGame game;
+        public StageWalker walker;
+        public PuppetRig edmund;
+        public StageCamera stageCam;
+        public StageDirector director;
+        public ApartmentRoutine routine; // shares the keyboard slide + the carried accordion
+        public StreetSet street;
+        public SpeechBubble bubble;
+        public Bellows bellows;
+        public RectTransform canvasRoot;
+
+        [Header("Performance")]
+        public string line = "Time to play!";
+        public float triggerRange = 1.3f;
+        [Tooltip("The melody: phrases played one after another while the bellows run.")]
+        public List<TaskSpec> phrases = new()
+        {
+            new TaskSpec { name = "Phrase 1", length = 3, beatsPerBalloon = 3f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 3", length = 4, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 4", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2f, waitForRelease = false },
+        };
+        [Tooltip("Coins per phrase = min + (max - min) x bellows accuracy.")]
+        public int coinsMin = 2, coinsMax = 5;
+
+        public bool Playing { get; private set; }
+        public bool PlayedToday { get; private set; }
+
+        int phraseIndex;
+        Coroutine performing;
+        Vector3 accordionBase;
+        Transform accordionSeen;
+        bool upWasDown, escWasDown;
+        HoldMusic music;
+        Text coinText;
+        RectTransform coinHud;
+        float coinBump;
+        AudioSource sfx;
+        AudioClip clink, applause;
+
+        void Start()
+        {
+            game.TaskSucceeded += OnPhraseDone;
+            if (director != null) director.NewDay += _ => PlayedToday = false;
+            Wallet.Reset();
+            Wallet.Changed += OnCoins;
+            BuildCoinHud();
+            sfx = gameObject.AddComponent<AudioSource>();
+            clink = ProceduralAudio.Blip(1320f, 0.25f, 0.08f);
+            applause = ProceduralAudio.Arpeggio(523f, 0.3f);
+        }
+
+        void OnDestroy()
+        {
+            if (game != null) game.TaskSucceeded -= OnPhraseDone;
+            Wallet.Changed -= OnCoins;
+        }
+
+        void Update()
+        {
+            float x = walker.transform.position.x;
+            float spot = street.BuskingSpot.position.x;
+            bool onStreet = walker.set == street;
+            bool here = onStreet && !Playing && !PlayedToday && walker.inputEnabled && Mathf.Abs(x - spot) < triggerRange;
+            if (here) bubble.Show(edmund.transform, line, upKeyHint: true);
+            else if (onStreet && !Playing) bubble.Hide();
+
+            var kb = Keyboard.current;
+            bool up = kb != null && kb.upArrowKey.isPressed;
+            if (up && !upWasDown && here) performing = StartCoroutine(Perform(spot));
+            upWasDown = up;
+
+            bool esc = kb != null && kb.escapeKey.isPressed;
+            if (esc && !escWasDown && Playing) Stop(finished: false);
+            escWasDown = esc;
+
+            // The music sounds full only while the bellows are right.
+            if (music == null) music = game.GetComponent<HoldMusic>();
+            if (music != null) music.externalGain = Playing ? Mathf.Lerp(0.3f, 1f, bellows.Accuracy) : 1f;
+
+            // His accordion squeezes with the bellows.
+            var acc = routine != null ? routine.HeldAccordion : null;
+            if (acc != null)
+            {
+                if (acc != accordionSeen) { accordionSeen = acc; accordionBase = acc.localScale; }
+                float sx = Playing ? Mathf.Lerp(1.15f, 0.7f, bellows.Position) : 1f;
+                float cur = acc.localScale.x / Mathf.Max(0.0001f, accordionBase.x);
+                cur = Mathf.Lerp(cur, sx, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                acc.localScale = new Vector3(accordionBase.x * cur, accordionBase.y, accordionBase.z);
+            }
+
+            // Coin counter: bumps when coins land, only shown when there's something to show.
+            coinBump = Mathf.MoveTowards(coinBump, 0f, Time.deltaTime * 3f);
+            coinHud.gameObject.SetActive(Wallet.Coins > 0 || onStreet);
+            coinHud.localScale = Vector3.one * (1f + coinBump * 0.25f);
+        }
+
+        IEnumerator Perform(float spot)
+        {
+            Playing = true;
+            bubble.Hide();
+            walker.inputEnabled = false;
+            walker.holdAtX = spot;
+            stageCam.FrameTask(new Vector3(spot, 0f, 0f));
+            if (routine != null) routine.externalTask = true; // keyboard slides up
+            game.EnsureMusic();
+            bellows.Begin();
+            yield return new WaitForSeconds(stageCam.BlendTime * 0.6f);
+            phraseIndex = 0;
+            NextPhrase();
+        }
+
+        void NextPhrase()
+        {
+            if (!Playing) return;
+            if (phraseIndex >= phrases.Count) { Stop(finished: true); return; }
+            bellows.ResetPhrase();
+            game.RunTask(phrases[phraseIndex]);
+        }
+
+        void OnPhraseDone(TaskSpec t)
+        {
+            if (!Playing || phraseIndex >= phrases.Count || t != phrases[phraseIndex]) return;
+            int coins = Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, bellows.PhraseAccuracy));
+            StartCoroutine(DropCoins(coins));
+            phraseIndex++;
+            NextPhrase();
+        }
+
+        void Stop(bool finished)
+        {
+            if (!Playing) return;
+            Playing = false;
+            if (performing != null) StopCoroutine(performing); // coins already in the air still land
+            performing = null;
+            if (!finished) game.CancelTask();
+            bellows.End();
+            stageCam.EndTask();
+            if (routine != null) routine.externalTask = false;
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            PlayedToday = true; // one show a day (walking off mid-song counts too)
+            if (finished)
+            {
+                sfx.PlayOneShot(applause);
+                edmund.SetFace("Happy");
+            }
+        }
+
+        // Coins fly up from the crowd and drop into the hat, one by one.
+        IEnumerator DropCoins(int n)
+        {
+            var hat = street.transform.position + new Vector3(-0.6f, 0.08f, -0.4f);
+            for (int i = 0; i < n; i++)
+            {
+                StartCoroutine(Coin(hat + new Vector3(Random.Range(-0.15f, 0.15f), 0f, 0f)));
+                yield return new WaitForSeconds(0.12f);
+            }
+        }
+
+        IEnumerator Coin(Vector3 hat)
+        {
+            var c = InkArt.Add("Coin", street.transform, InkArt.Blob(0.16f, 0.16f, new Color(1f, 0.8f, 0.3f)), Vector3.zero, 20);
+            var start = hat + new Vector3(Random.Range(-2.5f, 2.5f), 2.6f + Random.Range(0f, 0.8f), 0f);
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.55f)
+            {
+                // A little arc into the hat.
+                var p = Vector3.Lerp(start, hat, t);
+                p.y += Mathf.Sin(t * Mathf.PI) * 0.8f;
+                c.transform.position = p;
+                c.transform.localScale = Vector3.one * (1f - 0.3f * t);
+                yield return null;
+            }
+            Destroy(c.gameObject);
+            sfx.pitch = Random.Range(0.95f, 1.1f);
+            sfx.PlayOneShot(clink);
+            Wallet.Add(1);
+        }
+
+        void OnCoins(int total, int change)
+        {
+            if (coinText != null) coinText.text = total.ToString();
+            if (change > 0) coinBump = 1f;
+        }
+
+        void BuildCoinHud()
+        {
+            coinHud = new GameObject("Coins", typeof(RectTransform)).GetComponent<RectTransform>();
+            coinHud.SetParent(canvasRoot, false);
+            coinHud.anchorMin = coinHud.anchorMax = coinHud.pivot = new Vector2(1f, 1f);
+            coinHud.anchoredPosition = new Vector2(-50f, -40f);
+            var coin = new GameObject("Coin", typeof(RectTransform)).AddComponent<Image>();
+            coin.rectTransform.SetParent(coinHud, false);
+            coin.rectTransform.anchorMin = coin.rectTransform.anchorMax = coin.rectTransform.pivot = new Vector2(1f, 1f);
+            coin.rectTransform.sizeDelta = new Vector2(56f, 56f);
+            coin.sprite = InkArt.Blob(0.56f, 0.56f, new Color(1f, 0.8f, 0.3f));
+            coinText = new GameObject("Count", typeof(RectTransform)).AddComponent<Text>();
+            coinText.rectTransform.SetParent(coinHud, false);
+            coinText.rectTransform.anchorMin = coinText.rectTransform.anchorMax = coinText.rectTransform.pivot = new Vector2(1f, 1f);
+            coinText.rectTransform.anchoredPosition = new Vector2(-70f, 4f);
+            coinText.rectTransform.sizeDelta = new Vector2(200f, 64f);
+            coinText.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            coinText.fontSize = 56;
+            coinText.alignment = TextAnchor.MiddleRight;
+            coinText.verticalOverflow = VerticalWrapMode.Overflow; // PirataOne's line height is taller than the box
+            coinText.color = new Color(0.97f, 0.9f, 0.78f);
+            coinText.text = "0";
+            var shadow = coinText.gameObject.AddComponent<Outline>();
+            shadow.effectColor = new Color(0.16f, 0.11f, 0.09f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+        }
+    }
+}

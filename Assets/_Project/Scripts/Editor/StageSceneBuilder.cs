@@ -248,6 +248,26 @@ namespace Puppet.PrototypeEditor
             director.cam = cam;
             routine.director = director;
 
+            // Busking on the street: bellows (Space) + melody, coins into the hat.
+            var bellowsGo = new GameObject("Bellows");
+            bellowsGo.SetActive(false); // Awake builds the UI: set refs first
+            var bellows = bellowsGo.AddComponent<Bellows>();
+            bellows.clock = clock;
+            bellows.canvasRoot = (RectTransform)canvas.transform;
+            bellowsGo.SetActive(true);
+
+            var perform = new GameObject("Street Performance").AddComponent<StreetPerformance>();
+            perform.game = balloonGame;
+            perform.walker = walker;
+            perform.edmund = rig;
+            perform.stageCam = stageCam;
+            perform.director = director;
+            perform.routine = routine;
+            perform.street = street;
+            perform.bubble = bubble;
+            perform.bellows = bellows;
+            perform.canvasRoot = (RectTransform)canvas.transform;
+
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
             hand.rig = rig;

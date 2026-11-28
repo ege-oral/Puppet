@@ -60,6 +60,10 @@ namespace Puppet.Apartment
         Transform heldAccordion;
 
         public bool AllDone => AllStationsDone();
+        /// <summary>The accordion Edmund carries (after cleaning it), or null.</summary>
+        public Transform HeldAccordion => heldAccordion;
+        /// <summary>Something else (the street performance) is using the keyboard: keep it up.</summary>
+        [System.NonSerialized] public bool externalTask;
 
         void Start()
         {
@@ -209,7 +213,8 @@ namespace Puppet.Apartment
             // At the front door before the routine is done: he says so (the Guide shows what's left).
             float doorX = set.exitOnLeft ? set.WalkMinX : set.WalkMaxX;
             bool atClosedDoor = (Night || !AllDone) && current == null && walker.set == set && Mathf.Abs(x - doorX) < 0.8f;
-            if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.CurrentLine, upKeyHint: true);
+            if (walker.set != set) { } // other sets drive the bubble themselves
+            else if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.CurrentLine, upKeyHint: true);
             else if (atClosedDoor && walker.inputEnabled) bubble?.Show(edmund.transform, Night ? nightDoorLine : StillToDo(), upKeyHint: false);
             else bubble?.Hide();
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -228,7 +233,7 @@ namespace Puppet.Apartment
 
             // Keyboard rides the same ease-in-out as the camera blend.
             float blend = Mathf.Max(0.05f, stageCam.BlendTime);
-            keyboardT = Mathf.MoveTowards(keyboardT, current != null ? 1f : 0f, dt / blend);
+            keyboardT = Mathf.MoveTowards(keyboardT, current != null || externalTask ? 1f : 0f, dt / blend);
             ApplyKeyboard();
 
             if (heldAccordion != null)

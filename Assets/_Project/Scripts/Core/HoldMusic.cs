@@ -16,6 +16,8 @@ namespace Puppet.Prototype
 
         [Header("Mix")]
         [Range(0f, 1f)] public float voiceVolume = 0.14f;
+        [Tooltip("Set from outside (the accordion's bellows): 1 = full sound, lower = thin and quiet.")]
+        [System.NonSerialized] public float externalGain = 1f;
         [Tooltip("Multiplier while the completed chord rings out.")]
         public float completeSwell = 1.6f;
         public float attackSeconds = 0.04f;
@@ -173,7 +175,7 @@ namespace Puppet.Prototype
             {
                 if (v.owner == null && v.vol <= 0f) continue;
                 v.vol = Mathf.MoveTowards(v.vol, v.target, v.rate * dt);
-                v.src.volume = v.vol;
+                v.src.volume = v.vol * externalGain;
                 if (v.vol <= 0f && v.target <= 0f)
                 {
                     v.src.Stop();

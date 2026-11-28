@@ -346,6 +346,9 @@ namespace Puppet.Prototype
             StartAttempt(double.MinValue);
         }
 
+        /// <summary>Start the beat now (performances need it before the first key is pressed).</summary>
+        public void EnsureMusic() => StartMusic();
+
         void StartMusic()
         {
             if (clock.IsRunning) return;
