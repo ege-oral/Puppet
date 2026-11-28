@@ -1,15 +1,21 @@
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 
 namespace Puppet.Apartment
 {
     /// <summary>
-    /// Drives the Cinemachine walk camera. The vcam follows an invisible focus point, not Edmund:
+    /// Drives the stage's Cinemachine cameras.
+    ///
+    /// Walk camera: follows an invisible focus point, not Edmund:
     ///  - vertical lock: the focus stays at a fixed height, so marionette hops never bob the view;
     ///  - lookahead: the focus leads in the direction he walks (critically damped, so turning
-    ///    around eases the lead across instead of snapping);
-    ///  - soft walls: a confiner box sized from the lens so the frame never shows past the set.
-    /// Dead zone and damping live on the vcam's Position Composer.
+    ///    around eases the lead across instead of snapping).
+    /// Task camera: frames Edmund's feet on the right third, just above the keyboard, so the
+    /// balloons own the middle. Going in and out is one brain blend (ease in-out); the keyboard
+    /// slides on the same curve and duration (<see cref="BlendTime"/>).
+    /// Both: soft walls, a confiner box sized from each lens so no frame shows past the set.
+    /// Dead zone and damping live on each vcam's Position Composer.
     /// </summary>
     [DefaultExecutionOrder(100)] // after StageWalker moves Edmund, before the brain's LateUpdate
     public class StageCamera : MonoBehaviour
@@ -17,8 +23,9 @@ namespace Puppet.Apartment
         public StageWalker walker;
         public StageSet set;
         public CinemachineCamera walkCam;
+        public CinemachineCamera taskCam;
 
-        [Header("Framing")]
+        [Header("Walk framing")]
         [Tooltip("World height the camera looks at while walking (floor = 0).")]
         public float focusHeight = 2.0f;
         [Tooltip("How far ahead of Edmund the frame leads at full speed (world units).")]
@@ -28,70 +35,116 @@ namespace Puppet.Apartment
         [Tooltip("Seconds for the lead to settle (higher = lazier turnarounds).")]
         public float leadTime = 0.7f;
 
-        Transform focus;
-        BoxCollider bounds;
-        CinemachineConfiner3D confiner;
-        CinemachinePositionComposer composer;
+        public const int LivePriority = 20, IdlePriority = 0;
+
+        /// <summary>Seconds the camera takes to move between walking and a task.</summary>
+        public float BlendTime
+        {
+            get
+            {
+                var brain = Camera.main != null ? Camera.main.GetComponent<CinemachineBrain>() : null;
+                return brain != null ? brain.DefaultBlend.Time : 0.8f;
+            }
+        }
+
+        public bool InTask { get; private set; }
+
+        Transform walkFocus, taskFocus;
+        readonly List<(CinemachineCamera cam, CinemachinePositionComposer composer, BoxCollider box)> confined = new();
         float lead, leadRef;
 
         void Awake()
         {
-            focus = new GameObject("Camera Focus").transform;
-            focus.SetParent(transform, false);
-            walkCam.Follow = focus;
+            walkFocus = MakeFocus("Walk Focus");
+            walkCam.Follow = walkFocus;
+            walkCam.Priority = 10;
+            Confine(walkCam);
 
-            composer = walkCam.GetComponent<CinemachinePositionComposer>();
-            confiner = walkCam.GetComponent<CinemachineConfiner3D>();
-            if (confiner != null)
+            if (taskCam != null)
             {
-                var b = new GameObject("Camera Bounds");
-                b.transform.SetParent(transform, false);
-                b.layer = 2; // Ignore Raycast
-                bounds = b.AddComponent<BoxCollider>();
-                bounds.isTrigger = true;
-                confiner.BoundingVolume = bounds;
+                taskFocus = MakeFocus("Task Focus");
+                taskCam.Follow = taskFocus;
+                taskCam.Priority = IdlePriority;
+                Confine(taskCam);
             }
+        }
+
+        Transform MakeFocus(string name)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(transform, false);
+            return t;
+        }
+
+        void Confine(CinemachineCamera vcam)
+        {
+            var confiner = vcam.GetComponent<CinemachineConfiner3D>();
+            if (confiner == null) return;
+            var b = new GameObject($"Bounds ({vcam.name})");
+            b.transform.SetParent(transform, false);
+            b.layer = 2; // Ignore Raycast
+            var box = b.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            confiner.BoundingVolume = box;
+            confined.Add((vcam, vcam.GetComponent<CinemachinePositionComposer>(), box));
         }
 
         void Start()
         {
-            UpdateFocus(snap: true);
-            walkCam.ForceCameraPosition(CameraPosFor(focus.position), walkCam.transform.rotation);
+            UpdateWalkFocus(snap: true);
+            UpdateBounds();
+            var comp = walkCam.GetComponent<CinemachinePositionComposer>();
+            float dist = comp != null ? comp.CameraDistance : 13f;
+            walkCam.ForceCameraPosition(walkFocus.position - walkCam.transform.forward * dist, walkCam.transform.rotation);
         }
 
         void Update()
         {
-            UpdateFocus(snap: false);
+            UpdateWalkFocus(snap: false);
             UpdateBounds();
         }
 
-        void UpdateFocus(bool snap)
+        /// <summary>Blend to the task framing: Edmund's feet at <paramref name="feet"/>.</summary>
+        public void FrameTask(Vector3 feet)
+        {
+            if (taskCam == null) return;
+            taskFocus.position = feet;
+            taskCam.Priority = LivePriority;
+            InTask = true;
+        }
+
+        /// <summary>Blend back to walking.</summary>
+        public void EndTask()
+        {
+            if (taskCam == null) return;
+            taskCam.Priority = IdlePriority;
+            InTask = false;
+        }
+
+        void UpdateWalkFocus(bool snap)
         {
             float target = walker.Facing * lookAhead * Mathf.Lerp(idleLead, 1f, walker.Speed01);
+            if (InTask) target = 0f; // come back out centred on him, not on a stale lead
             lead = snap ? target : Mathf.SmoothDamp(lead, target, ref leadRef, leadTime);
-            focus.position = new Vector3(walker.transform.position.x + lead, focusHeight, walker.transform.position.z);
+            var p = walker.transform.position;
+            walkFocus.position = new Vector3(p.x + lead, focusHeight, p.z);
         }
 
-        // The confiner limits the camera's *position*. Shrink the set's extents by half the visible
-        // width at the walk plane, so the frame's edge stops exactly at the set's walls.
+        // A confiner limits the camera's *position*. Shrink the set's extents by half the visible
+        // width at the walk plane, so each frame's edge stops exactly at the set's walls.
         void UpdateBounds()
         {
-            if (bounds == null || set == null) return;
-            float dist = composer != null ? composer.CameraDistance : 13f;
-            float halfH = dist * Mathf.Tan(walkCam.Lens.FieldOfView * 0.5f * Mathf.Deg2Rad);
+            if (set == null) return;
             float aspect = Camera.main != null ? Camera.main.aspect : 16f / 9f;
-            float halfW = halfH * aspect;
-            float lo = set.minX + halfW, hi = set.maxX - halfW;
-            if (lo > hi) lo = hi = (set.minX + set.maxX) * 0.5f;
-            var camPos = walkCam.transform.position;
-            bounds.center = new Vector3((lo + hi) * 0.5f, camPos.y, camPos.z);
-            bounds.size = new Vector3(Mathf.Max(0.01f, hi - lo), 100f, 100f);
-        }
-
-        Vector3 CameraPosFor(Vector3 target)
-        {
-            float dist = composer != null ? composer.CameraDistance : 13f;
-            return target - walkCam.transform.forward * dist;
+            foreach (var (cam, composer, box) in confined)
+            {
+                float dist = composer != null ? composer.CameraDistance : 13f;
+                float halfW = dist * Mathf.Tan(cam.Lens.FieldOfView * 0.5f * Mathf.Deg2Rad) * aspect;
+                float lo = set.minX + halfW, hi = set.maxX - halfW;
+                if (lo > hi) lo = hi = (set.minX + set.maxX) * 0.5f;
+                box.center = new Vector3((lo + hi) * 0.5f, 0f, 0f);
+                box.size = new Vector3(Mathf.Max(0.01f, hi - lo), 1000f, 1000f);
+            }
         }
     }
 }

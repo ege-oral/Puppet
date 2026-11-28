@@ -110,7 +110,7 @@ namespace Puppet.PrototypeEditor
             Debug.Log($"[Puppet] Built {ScenePath}");
         }
 
-        static List<VirtualKeyboard.KeySprites> LoadKeySprites()
+        public static List<VirtualKeyboard.KeySprites> LoadKeySprites()
         {
             var list = new List<VirtualKeyboard.KeySprites>();
             for (char c = 'A'; c <= 'Z'; c++)

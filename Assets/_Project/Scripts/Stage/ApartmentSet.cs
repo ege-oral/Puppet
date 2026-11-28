@@ -108,6 +108,7 @@ namespace Puppet.Apartment
         {
             var f = new GameObject("Foreground (close-up)").transform;
             f.SetParent(r, false);
+            f.gameObject.AddComponent<ForegroundFollow>();
 
             // Living room: armchair back (bottom) + hanging lamp (top).
             Fore(f, "ArmchairBack", new Vector3(-15.6f, 0.8f, ForeZ), new Vector3(1.7f, 1.9f, 0.6f), ForeDark);

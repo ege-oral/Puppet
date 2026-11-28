@@ -1,0 +1,182 @@
+using UnityEngine;
+
+namespace Puppet.Prototype
+{
+    /// <summary>
+    /// The puppeteer's hand (the player): grips Edmund's control bar from above, forearm running
+    /// up out of the frame. Its big soft shadow falls on the back wall behind him, like shadow
+    /// puppetry ("the hand's shadow is always upon us").
+    /// Placeholder art generated at runtime in Ege's ink style; swap the two sprites for drawn ones.
+    /// </summary>
+    [DefaultExecutionOrder(200)] // after PuppetRig has placed the bar
+    public class PuppeteerHand : MonoBehaviour
+    {
+        public PuppetRig rig;
+
+        [Header("Look")]
+        public Color skin = new(0.93f, 0.76f, 0.62f);
+        [Tooltip("World width of the hand sprite (the bar is ~1.9 wide on a 0.55-scale Edmund).")]
+        public float width = 1.5f;
+        public int sortingOrder = 17; // over the bar (15), so the fingers wrap it
+
+        [Header("Shadow on the back wall")]
+        public bool castShadow = true;
+        [Tooltip("World z of the back wall (the shadow sits just in front of it).")]
+        public float wallZ = 2.42f;
+        [Tooltip("Shadow offset from the hand (light from the upper left front) and its size. Low enough that it " +
+                 "lands on the wall behind Edmund, not in the dark above the set.")]
+        public Vector2 shadowOffset = new(1.3f, -2.5f);
+        public float shadowScale = 2.2f;
+        [Range(0f, 1f)] public float shadowAlpha = 0.35f;
+
+        [Header("Motion")]
+        [Tooltip("Seconds the hand lags behind the bar (a hand, not a rigid mount).")]
+        public float follow = 0.05f;
+        public float shadowFollow = 0.12f;
+
+        Transform bar;
+        SpriteRenderer hand, shadow;
+        Vector3 vel, shadowVel;
+        float lastX;
+
+        void Start()
+        {
+            if (rig == null) rig = GetComponentInParent<PuppetRig>();
+            bar = rig != null ? rig.transform.Find("ControlBar") : null;
+
+            var sprites = BuildSprites(width, skin);
+            hand = new GameObject("Hand").AddComponent<SpriteRenderer>();
+            hand.transform.SetParent(transform, false);
+            hand.sprite = sprites.hand;
+            hand.sortingOrder = sortingOrder;
+
+            if (castShadow)
+            {
+                shadow = new GameObject("Hand Shadow").AddComponent<SpriteRenderer>();
+                shadow.transform.SetParent(transform, false);
+                shadow.sprite = sprites.shadow;
+                shadow.color = new Color(0f, 0f, 0f, shadowAlpha);
+                shadow.sortingOrder = -10;
+                shadow.transform.localScale = Vector3.one * shadowScale;
+            }
+            Snap();
+        }
+
+        void Snap()
+        {
+            if (bar == null) return;
+            hand.transform.position = GripPoint();
+            if (shadow != null) shadow.transform.position = ShadowPoint(hand.transform.position);
+            lastX = bar.position.x;
+        }
+
+        Vector3 GripPoint() => bar.position + new Vector3(0f, 0f, -0.05f);
+
+        Vector3 ShadowPoint(Vector3 handPos) => new(handPos.x + shadowOffset.x, handPos.y + shadowOffset.y, wallZ);
+
+        void LateUpdate()
+        {
+            if (bar == null) return;
+            float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+
+            var t = hand.transform;
+            t.position = Vector3.SmoothDamp(t.position, GripPoint(), ref vel, follow);
+            // The wrist trails the motion a little: dragging right tilts the hand left.
+            float vx = (bar.position.x - lastX) / dt;
+            lastX = bar.position.x;
+            float tilt = Mathf.Clamp(-vx * 2.5f, -10f, 10f) + bar.eulerAngles.z;
+            t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, 0f, tilt), 1f - Mathf.Exp(-10f * dt));
+
+            if (shadow != null)
+            {
+                shadow.transform.position = Vector3.SmoothDamp(shadow.transform.position, ShadowPoint(t.position), ref shadowVel, shadowFollow);
+                shadow.transform.rotation = t.rotation;
+            }
+        }
+
+        // ---------- Placeholder art: a hand seen from the back, gripping a bar, fingers down ----------
+
+        static (Sprite hand, Sprite shadow) cached;
+
+        static (Sprite hand, Sprite shadow) BuildSprites(float worldWidth, Color skin)
+        {
+            if (cached.hand != null) return cached;
+            const int W = 192, H = 384; // 1 x 2 units in shape space
+            var ink = new Color(0.16f, 0.11f, 0.09f);
+            var handPx = new Color32[W * H];
+            var shadowPx = new Color32[W * H];
+            float px = 1f / W; // shape units per pixel
+
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                var p = new Vector2((x + 0.5f) * px, (y + 0.5f) * px);
+                float d = HandSdf(p, out bool knuckleLine);
+                // Hand: skin fill, wobbly ink outline, hatching on the left (shadow) side.
+                float edge = -d / px; // pixels inside
+                if (edge > 0f)
+                {
+                    Color c = skin;
+                    float grain = (Mathf.PerlinNoise(x * 0.25f, y * 0.25f) - 0.5f) * 0.05f;
+                    c = new Color(c.r + grain, c.g + grain, c.b + grain);
+                    if (p.x < 0.42f && ((x + y) % 9) < 2) c = Color.Lerp(c, ink, 0.45f);
+                    float inkW = 4.5f + Mathf.PerlinNoise(x * 0.05f, y * 0.05f) * 2f;
+                    if (edge < inkW || knuckleLine) c = ink;
+                    c.a = Mathf.Clamp01(edge);
+                    handPx[y * W + x] = c;
+                }
+                // Shadow: same silhouette, soft edge.
+                float soft = Mathf.Clamp01(-d / (px * 10f) + 0.5f);
+                shadowPx[y * W + x] = new Color(0f, 0f, 0f, soft);
+            }
+
+            float ppu = W / worldWidth;
+            var pivot = new Vector2(0.5f, 0.3f / 2f); // the grip (bar) point, in sprite-normalised coords
+            cached = (Make(W, H, handPx, ppu, pivot), Make(W, H, shadowPx, ppu, pivot));
+            return cached;
+        }
+
+        static Sprite Make(int w, int h, Color32[] px, float ppu, Vector2 pivot)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), pivot, ppu);
+        }
+
+        // Signed distance (negative inside) of the hand shape in a 1 x 2 box. Bar grip at y = 0.3.
+        static float HandSdf(Vector2 p, out bool knuckleLine)
+        {
+            float d = Capsule(p, new Vector2(0.5f, 2.3f), new Vector2(0.5f, 1.0f), 0.17f);           // forearm (off the top)
+            d = Mathf.Min(d, RoundBox(p, new Vector2(0.5f, 0.72f), new Vector2(0.25f, 0.22f), 0.1f)); // back of the hand
+            // Four fingers curling down over the bar.
+            float[] fx = { 0.31f, 0.44f, 0.57f, 0.69f };
+            float[] fy = { 0.27f, 0.2f, 0.21f, 0.28f };
+            float fingers = float.MaxValue;
+            for (int i = 0; i < 4; i++)
+                fingers = Mathf.Min(fingers, Capsule(p, new Vector2(fx[i], 0.58f), new Vector2(fx[i], fy[i]), 0.062f));
+            d = Mathf.Min(d, fingers);
+            d = Mathf.Min(d, Capsule(p, new Vector2(0.27f, 0.68f), new Vector2(0.14f, 0.42f), 0.07f));  // thumb
+            // Ink lines between fingers and across the knuckles.
+            knuckleLine = false;
+            if (p.y < 0.56f && p.y > 0.2f)
+                for (int i = 0; i < 3; i++)
+                    if (Mathf.Abs(p.x - (fx[i] + fx[i + 1]) * 0.5f) < 0.006f && fingers < 0f) knuckleLine = true;
+            if (Mathf.Abs(p.y - 0.53f) < 0.006f && p.x > 0.26f && p.x < 0.74f) knuckleLine = true;
+            return d;
+        }
+
+        static float Capsule(Vector2 p, Vector2 a, Vector2 b, float r)
+        {
+            Vector2 pa = p - a, ba = b - a;
+            float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Vector2.Dot(ba, ba));
+            return (pa - ba * h).magnitude - r;
+        }
+
+        static float RoundBox(Vector2 p, Vector2 c, Vector2 half, float r)
+        {
+            Vector2 q = new(Mathf.Abs(p.x - c.x) - half.x + r, Mathf.Abs(p.y - c.y) - half.y + r);
+            return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - r;
+        }
+    }
+}

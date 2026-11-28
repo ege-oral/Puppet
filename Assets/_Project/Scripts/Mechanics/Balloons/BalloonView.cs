@@ -374,6 +374,8 @@ namespace Puppet.Prototype
                 };
             }
 
+            // Driven from outside (stage tasks): only show the beat while a task is running.
+            beatDot.gameObject.SetActive(!game.externalControl || game.InTask);
             beatDot.color = new Color(Cream.r, Cream.g, Cream.b, 0.15f + beatPulse * 0.85f);
             beatDot.rectTransform.localScale = Vector3.one * (1f + beatPulse * 0.4f);
 
@@ -502,13 +504,19 @@ namespace Puppet.Prototype
             s.band.rectTransform.sizeDelta = new Vector2(capWidth * 1.8f, capH * 0.45f);
             s.band.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -12f);
 
-            // Cursed mark: a cross over the cap (no words).
-            s.cross = NewRect("Cross", s.root);
-            s.cross.sizeDelta = Vector2.zero;
-            foreach (float angle in new[] { 40f, -40f })
+            // Cursed mark: a small red "no" badge on the cap's top-right corner, so the letter
+            // itself stays fully readable (the dark tint + "DON'T" tag carry the rest).
+            float badge = capWidth * 0.34f;
+            s.cross = NewRect("NoBadge", s.root);
+            s.cross.sizeDelta = new Vector2(badge, badge);
+            s.cross.anchoredPosition = new Vector2(capWidth * 0.42f, capWidth * ArtAspect * 0.42f);
+            var disc = NewImage("Disc", s.cross, new Color(0.85f, 0.22f, 0.3f));
+            disc.sprite = circle;
+            disc.rectTransform.sizeDelta = new Vector2(badge, badge);
+            foreach (float angle in new[] { 45f, -45f })
             {
-                var bar = NewImage("Bar", s.cross, new Color(0.85f, 0.25f, 0.35f, 0.9f));
-                bar.rectTransform.sizeDelta = new Vector2(capWidth * 0.95f, 14f);
+                var bar = NewImage("Bar", s.cross, new Color(1f, 0.95f, 0.9f));
+                bar.rectTransform.sizeDelta = new Vector2(badge * 0.55f, badge * 0.14f);
                 bar.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
             }
             s.cross.gameObject.SetActive(false);

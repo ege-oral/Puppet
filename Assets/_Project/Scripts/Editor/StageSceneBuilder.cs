@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Puppet.Apartment;
 using Puppet.Prototype;
@@ -6,6 +7,9 @@ using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
 
 namespace Puppet.PrototypeEditor
 {
@@ -83,10 +87,110 @@ namespace Puppet.PrototypeEditor
             var confiner = cmGo.GetComponent<CinemachineConfiner3D>();
             confiner.SlowingDistance = 1.2f; // ease into the set's walls instead of hitting them
 
+            // Task camera: a little closer, Edmund's feet on the right third just above the keyboard,
+            // the middle of the screen left free for the balloons.
+            var taskGo = new GameObject("CM Task", typeof(CinemachineCamera), typeof(CinemachinePositionComposer), typeof(CinemachineConfiner3D));
+            taskGo.transform.rotation = Quaternion.Euler(5f, 0f, 0f);
+            var taskCam = taskGo.GetComponent<CinemachineCamera>();
+            taskCam.Lens = lens;
+            taskCam.Priority = 0;
+            var taskComposer = taskGo.GetComponent<CinemachinePositionComposer>();
+            taskComposer.CameraDistance = 13f;
+            taskComposer.Damping = new Vector3(0.3f, 0.3f, 0.3f);
+            var tc = taskComposer.Composition;
+            tc.ScreenPosition = new Vector2(0.24f, 0.08f); // CM3: +y is DOWN the screen; feet just above the keyboard
+            tc.DeadZone.Enabled = false;
+            taskComposer.Composition = tc;
+            taskGo.GetComponent<CinemachineConfiner3D>().SlowingDistance = 0.5f;
+
             var stageCam = new GameObject("Stage Camera").AddComponent<StageCamera>();
             stageCam.walker = walker;
             stageCam.set = set;
             stageCam.walkCam = vcam;
+            stageCam.taskCam = taskCam;
+
+            // ---- UI: canvas + Ege's keyboard (hidden below the screen until a task) ----
+            var canvas = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)).GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f; // in front of the closest foreground silhouette
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var sprites = BalloonSceneBuilder.LoadKeySprites();
+            var kbGo = new GameObject("VirtualKeyboard", typeof(RectTransform), typeof(VirtualKeyboard));
+            var kbRect = (RectTransform)kbGo.transform;
+            kbRect.SetParent(canvas.transform, false);
+            kbRect.anchoredPosition = new Vector2(0f, -820f);
+            var keyboard = kbGo.GetComponent<VirtualKeyboard>();
+            keyboard.EditorSetArt(sprites);
+            EditorUtility.SetDirty(keyboard);
+
+            // ---- Balloon system, driven by the routine ----
+            var gameGo = new GameObject("Game");
+            var clock = gameGo.AddComponent<BeatClock>();
+            var balloonGame = gameGo.AddComponent<BalloonGame>();
+            var sfx = new GameObject("SFX", typeof(AudioSource)).GetComponent<AudioSource>();
+            sfx.transform.SetParent(gameGo.transform);
+            sfx.playOnAwake = false;
+            balloonGame.clock = clock;
+            balloonGame.sfx = sfx;
+            balloonGame.externalControl = true;
+            balloonGame.onboarding = false;
+            rig.clock = clock;
+
+            var view = new GameObject("BalloonView").AddComponent<BalloonView>();
+            view.game = balloonGame;
+            view.keyboard = keyboard;
+            view.canvasRoot = (RectTransform)canvas.transform;
+            view.capSprites = sprites;
+
+            // ---- The four tasks (free order; list order = the hand's preferred order) ----
+            const float k = 0.85f;
+            var stations = new List<Station>
+            {
+                MakeStation(set.transform, "Shower", StationKind.Shower, -10.4f, "Happy", k, new TaskSpec
+                {
+                    name = "Take shower", keys = new[] { "H", "C", "S" }, patient = true, waitForRelease = true,
+                }),
+                MakeStation(set.transform, "Coffee", StationKind.Coffee, 3.9f, "Love", k, new TaskSpec
+                {
+                    name = "Brew coffee", length = 3, beatsPerBalloon = 3f, waitForRelease = false,
+                }),
+                MakeStation(set.transform, "Breakfast", StationKind.Breakfast, 6.6f, "Laughing", k, new TaskSpec
+                {
+                    name = "Make breakfast", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false,
+                }),
+                MakeStation(set.transform, "Accordion", StationKind.Accordion, -16.2f, "Amazed", k, new TaskSpec
+                {
+                    name = "Clean the accordion", length = 4, beatsPerBalloon = 2f, waitForRelease = false,
+                }),
+            };
+
+            var routine = new GameObject("Apartment Routine").AddComponent<ApartmentRoutine>();
+            routine.game = balloonGame;
+            routine.walker = walker;
+            routine.edmund = rig;
+            routine.stageCam = stageCam;
+            routine.set = set;
+            routine.keyboardRect = kbRect;
+            routine.stations = stations;
+
+            var bubble = new GameObject("Speech Bubble").AddComponent<SpeechBubble>();
+            bubble.gameObject.SetActive(false); // Awake builds the UI: set refs first
+            bubble.canvasRoot = (RectTransform)canvas.transform;
+            bubble.cam = cam;
+            bubble.gameObject.SetActive(true);
+            routine.bubble = bubble;
+
+            // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
+            var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
+            hand.rig = rig;
+            hand.wallZ = 2.42f;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -95,6 +199,31 @@ namespace Puppet.PrototypeEditor
             list.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = list.ToArray();
             Debug.Log($"[Puppet] Built {ScenePath}");
+        }
+
+        // Stations stand a little in front of the back wall (z = 0.6); Edmund walks at z = 0.
+        static readonly Dictionary<StationKind, string> Lines = new()
+        {
+            { StationKind.Shower, "Need a shower..." },
+            { StationKind.Coffee, "Coffee. Now." },
+            { StationKind.Breakfast, "Eggs!" },
+            { StationKind.Accordion, "My old friend." },
+        };
+
+        static Station MakeStation(Transform parent, string name, StationKind kind, float x, string face, float scale, TaskSpec task)
+        {
+            var go = new GameObject($"Station: {name}");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(x, 0f, 0.6f);
+            go.transform.localScale = Vector3.one * scale;
+            var s = go.AddComponent<Station>();
+            s.kind = kind;
+            s.deniz3D = true;
+            s.faceOnDone = face;
+            s.task = task;
+            s.triggerRange = 1.1f;
+            s.line = Lines[kind];
+            return s;
         }
     }
 }

@@ -19,10 +19,14 @@ namespace Puppet.Apartment
         public float standOffset = 0f;
         [Tooltip("How close Edmund must get for the task to start.")]
         public float triggerRange = 1.2f;
+        [Tooltip("What Edmund says when he walks up to it (speech bubble).")]
+        public string line = "";
         [Tooltip("Edmund's face once this is done (art.expressions name).")]
         public string faceOnDone = "Happy";
         [Tooltip("Build the prop from Deniz's 3D boxes (Kukla.Prims) instead of flat ink sprites.")]
         public bool deniz3D;
+        [Tooltip("Local z of the highlight glow for 3D props (just in front of the back wall).")]
+        public float glowDepth = 1.0f;
 
         public bool Done { get; private set; }
         public bool Active { get; private set; }
@@ -45,8 +49,8 @@ namespace Puppet.Apartment
 
         void Awake()
         {
-            // 3D: the glow sits on the wall behind the prop instead of over it.
-            glow = InkArt.Add("Glow", transform, InkArt.Glow(), new Vector3(0f, 1.4f, deniz3D ? 3.6f : 0.2f), -5, new Color(1f, 0.85f, 0.55f, 0f));
+            // 3D: the glow sits in front of the prop's back (tiles, counter) but behind Edmund.
+            glow = InkArt.Add("Glow", transform, InkArt.Glow(), new Vector3(0f, 1.4f, deniz3D ? glowDepth : 0.2f), -5, new Color(1f, 0.85f, 0.55f, 0f));
             glow.transform.localScale = Vector3.one * 5f;
             if (deniz3D) BuildProp3D();
             else BuildProp();
@@ -54,8 +58,9 @@ namespace Puppet.Apartment
 
         public void Bind(BalloonGame g) => game = g;
 
-        /// <summary>Glow + wobble when Edmund comes close and it's still to do.</summary>
-        public void SetHighlight(bool on) => highlight = on && !Done ? 1f : 0f;
+        /// <summary>0 = off, 0.5 = the hand's Guide ("do this next", soft pulse),
+        /// 1 = Edmund stands in range: stop here and it starts (bright + wobble).</summary>
+        public void SetHighlight(float level) => highlight = Done ? 0f : level;
 
         public void Begin()
         {
@@ -93,11 +98,11 @@ namespace Puppet.Apartment
             // Highlight: soft pulsing glow behind the prop.
             var gc = glow.color;
             float target = highlight * (0.35f + 0.15f * Mathf.Sin(Time.time * 4f));
-            gc.a = Mathf.MoveTowards(gc.a, target, dt * 2f);
+            gc.a = Mathf.MoveTowards(gc.a, target, dt * 2.5f);
             glow.color = gc;
             if (Prop != null)
             {
-                float wob = highlight > 0f ? Mathf.Sin(Time.time * 6f) * 2f : 0f;
+                float wob = highlight >= 1f ? Mathf.Sin(Time.time * 6f) * 2f : 0f;
                 Prop.localRotation = Quaternion.Euler(0f, 0f, wob);
             }
 

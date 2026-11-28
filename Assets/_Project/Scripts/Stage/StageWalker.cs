@@ -24,12 +24,17 @@ namespace Puppet.Apartment
         [Tooltip("Off while a task, a cutscene or the hand has him.")]
         public bool inputEnabled = true;
 
+        [Tooltip("While set (during a task) Edmund glides to this x and stays there.")]
+        [System.NonSerialized] public float? holdAtX;
+
         public float Velocity { get; private set; }
+        /// <summary>An arrow key is being held (and input is on).</summary>
+        public bool HasInput { get; private set; }
         /// <summary>Last direction walked: -1 left, +1 right.</summary>
         public int Facing { get; private set; } = 1;
         public float Speed01 => Mathf.Clamp01(Mathf.Abs(Velocity) / maxSpeed);
 
-        float accelRef, lean, leanRef;
+        float accelRef, lean, leanRef, glideRef;
 
         void Update()
         {
@@ -41,13 +46,23 @@ namespace Puppet.Apartment
                 if (kb.rightArrowKey.isPressed) input += 1f;
                 if (kb.leftArrowKey.isPressed) input -= 1f;
             }
+            HasInput = input != 0f;
             if (input != 0f) Facing = input > 0f ? 1 : -1;
 
-            Velocity = Mathf.SmoothDamp(Velocity, input * maxSpeed, ref accelRef, input != 0f ? accelTime : decelTime);
-            if (Mathf.Abs(Velocity) < 0.01f && input == 0f) Velocity = 0f;
-
             var p = transform.position;
-            p.x += Velocity * dt;
+            if (holdAtX.HasValue)
+            {
+                // Glide onto the task spot (critically damped, no overshoot).
+                float x = Mathf.SmoothDamp(p.x, holdAtX.Value, ref glideRef, 0.25f);
+                Velocity = (x - p.x) / Mathf.Max(dt, 0.0001f);
+                p.x = x;
+            }
+            else
+            {
+                Velocity = Mathf.SmoothDamp(Velocity, input * maxSpeed, ref accelRef, input != 0f ? accelTime : decelTime);
+                if (Mathf.Abs(Velocity) < 0.01f && input == 0f) Velocity = 0f;
+                p.x += Velocity * dt;
+            }
             if (set != null)
             {
                 if (p.x < set.WalkMinX) { p.x = set.WalkMinX; if (Velocity < 0f) Velocity = 0f; }
