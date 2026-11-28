@@ -12,6 +12,8 @@ namespace PuppetGame.Story
         public Transform points, props, npcs;
         [Tooltip("Kaçış koridoru gibi kayan mekânlarda kamera sınırları (dünya x). Sabit ekranda ikisi de 0.")]
         public float cameraMinX, cameraMaxX;
+        [Tooltip("Bu mekânda karakterlerin ölçeği (derin odalarda küçük).")]
+        public float characterScale = 1f;
 
         public Vector3 Point(string n)
         {

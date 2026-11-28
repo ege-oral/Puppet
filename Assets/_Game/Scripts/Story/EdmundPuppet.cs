@@ -16,6 +16,11 @@ namespace PuppetGame.Story
             public Sprite torso, armLeft, armRight, legLeft, legRight;
             public Sprite faceSad, faceHappy, faceSurprised, faceWorried, faceDizzy, faceAmazed;
             public Sprite hand, rope;
+            [Tooltip("Sandalyede oturan Edmund (1024x1536, Edmund_Full ile aynı tuval). Yoksa bacaklar kısalır.")]
+            public Sprite sitting;
+            public Sprite shadow;
+            [Tooltip("El çiziminin kol şeridi; kol ekranın tepesine kadar bununla uzatılır.")]
+            public Sprite sleeve;
         }
 
         public Art art = new Art();
@@ -37,9 +42,21 @@ namespace PuppetGame.Story
         // Dev el çizimindeki halkalar (x soldan, y üstten, 0-1)
         static readonly Vector2 RingL = new Vector2(0.109f, 0.773f), RingR = new Vector2(0.886f, 0.775f), RingB = new Vector2(0.494f, 0.95f);
         const float LyingScale = 0.85f;
+        // Karakter tuvali: 1536 px = 4.11 birim (Edmund_Full'da Edmund 1457 px ≈ 3.9 birim)
+        const float CanvasUnits = 1536f * 3.9f / 1457f;
+        // Oturan çizimde iplerin bağlandığı yerler (x soldan, y üstten): sol bilek, sağ bilek, kafa, sol diz, sağ diz
+        static readonly Vector2[] SitPoints =
+        {
+            new Vector2(0.42f, 0.628f), new Vector2(0.586f, 0.628f), new Vector2(0.5f, 0.13f), new Vector2(0.43f, 0.70f), new Vector2(0.576f, 0.70f),
+        };
+        const float SitFeet = 34f / 1536f;   // sandalye ayaklarının alt kenarı
 
-        Transform neck, armL, armR, legL, legR, handRoot, stringsRoot;
+        Transform neck, armL, armR, legL, legR, handRoot, stringsRoot, sitRoot;
         readonly Transform[] tips = new Transform[5];   // 0 sol el, 1 sağ el, 2 kafa, 3 sol diz, 4 sağ diz
+        readonly Transform[] sitTips = new Transform[5];
+        SpriteRenderer shadow;
+        bool visible = true;
+        bool SitArt => sitRoot != null && Sitting;
         readonly Transform[] rings = new Transform[5];
         readonly SpriteRenderer[] ropes = new SpriteRenderer[5];
         float ropeScale;
@@ -49,6 +66,15 @@ namespace PuppetGame.Story
         float walkPhase, sitT, jerk, spread = 20f, spreadVel, headTilt, headVel, sitDrop = 0.7f, halfWidth = 0.42f, headTop = 3.9f;
         Vector3 handPos, handKick, handOffset;
         bool built;
+        float baseScale = 1f;
+
+        /// <summary>Mekâna göre ölçek (derin odalarda küçük). El ve ipler de ölçeklenir.</summary>
+        public void SetBaseScale(float s)
+        {
+            baseScale = s;
+            transform.localScale = Vector3.one * s;
+            if (handRoot != null) handRoot.localScale = Vector3.one * s;
+        }
 
         public float WalkDir { get; private set; } = 1f;
         public bool IsCut(StringGroup g) => cut[(int)g];
@@ -98,6 +124,34 @@ namespace PuppetGame.Story
             armL = pivots[0]; armR = pivots[1]; legL = pivots[2]; legR = pivots[3];
             halfWidth = art.torso.rect.width / Ppu * 0.5f;
 
+            if (art.sitting != null)
+            {
+                // Oturan çizim: kök noktası sandalye ayaklarının altında
+                sitRoot = NewChild(transform, "Sitting", Vector3.zero);
+                var s = art.sitting;
+                float h = CanvasUnits, w = h * s.rect.width / s.rect.height;
+                var sr = new GameObject(s.name).AddComponent<SpriteRenderer>();
+                sr.transform.SetParent(sitRoot, false);
+                sr.sprite = s;
+                sr.sortingOrder = 12;
+                float scale = h / (s.rect.height / s.pixelsPerUnit);
+                sr.transform.localScale = Vector3.one * scale;
+                var anchorPx = new Vector2(0.5f * s.rect.width, SitFeet * s.rect.height);
+                sr.transform.localPosition = (Vector3)((s.pivot - anchorPx) / s.pixelsPerUnit * scale);
+                for (int i = 0; i < 5; i++)
+                    sitTips[i] = NewChild(sitRoot, "Tip" + i, new Vector3((SitPoints[i].x - 0.5f) * w, (1f - SitPoints[i].y - SitFeet) * h, 0f));
+                sitRoot.gameObject.SetActive(false);
+            }
+            if (art.shadow != null)
+            {
+                shadow = new GameObject("Shadow").AddComponent<SpriteRenderer>();
+                shadow.transform.SetParent(transform, false);
+                shadow.sprite = art.shadow;
+                shadow.sortingOrder = -50;
+                float sw = art.shadow.rect.width / art.shadow.pixelsPerUnit;
+                shadow.transform.localScale = Vector3.one * (1.7f / sw);
+            }
+
             BuildHand();
             SnapHand();
         }
@@ -117,13 +171,7 @@ namespace PuppetGame.Story
                 var sr = AddSprite(handRoot, art.hand, 16, Vector2.one * 0.5f, ppu).GetComponent<SpriteRenderer>();
                 sr.name = "GiantHand";
                 // Kol çizimin üstünde kesik bitiyor: ekranın tepesine kadar uzat
-                var sleeve = new GameObject("SleeveUp").AddComponent<SpriteRenderer>();
-                sleeve.transform.SetParent(handRoot, false);
-                sleeve.sprite = WhiteSprite;
-                sleeve.color = new Color(0.257f, 0.193f, 0.158f);
-                sleeve.sortingOrder = 16;
-                sleeve.transform.localPosition = new Vector3(((0.449f + 0.827f) * 0.5f - 0.5f) * w, h * 0.5f + 4f - 0.02f, 0f);
-                sleeve.transform.localScale = new Vector3(0.378f * w, 8f, 1f);
+                AddSleeve(handRoot, art.sleeve, new Vector3(((0.449f + 0.827f) * 0.5f - 0.5f) * w, h * 0.5f - 0.02f, 0f), 0.378f * w, 16);
             }
             Vector3 P(Vector2 n) => new Vector3((n.x - 0.5f) * w, (0.5f - n.y) * h, 0f);
             rings[0] = NewChild(handRoot, "RingL", P(RingL));
@@ -158,6 +206,32 @@ namespace PuppetGame.Story
                     sr.transform.localScale = new Vector3(0.03f, 1f, 1f);
                 }
                 ropes[i] = sr;
+            }
+        }
+
+        /// <summary>Kolu, el çiziminin üst kenarından yukarı doğru dokulu şeritle uzatır (yoksa düz renk).</summary>
+        public static void AddSleeve(Transform parent, Sprite sleeve, Vector3 bottomCenter, float width, int order, float length = 9f)
+        {
+            var sr = new GameObject("SleeveUp").AddComponent<SpriteRenderer>();
+            sr.transform.SetParent(parent, false);
+            sr.sortingOrder = order;
+            if (sleeve != null)
+            {
+                sr.sprite = sleeve;
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.tileMode = SpriteTileMode.Continuous;
+                float natW = sleeve.rect.width / sleeve.pixelsPerUnit;
+                float scale = width / natW;
+                sr.transform.localScale = Vector3.one * scale;
+                sr.size = new Vector2(natW, length / scale);
+                sr.transform.localPosition = bottomCenter + Vector3.up * length * 0.5f;
+            }
+            else
+            {
+                sr.sprite = WhiteSprite;
+                sr.color = new Color(0.257f, 0.193f, 0.158f);
+                sr.transform.localScale = new Vector3(width, length, 1f);
+                sr.transform.localPosition = bottomCenter + Vector3.up * length * 0.5f;
             }
         }
 
@@ -218,8 +292,22 @@ namespace PuppetGame.Story
 
         public void SetVisible(bool v)
         {
-            if (Body != null) Body.gameObject.SetActive(v);
+            visible = v;
+            ApplyVisibility();
             SetHandVisible(v);
+        }
+
+        void ApplyVisibility()
+        {
+            if (Body != null && Body.gameObject.activeSelf != (visible && !SitArt)) Body.gameObject.SetActive(visible && !SitArt);
+            if (sitRoot != null && sitRoot.gameObject.activeSelf != (visible && SitArt)) sitRoot.gameObject.SetActive(visible && SitArt);
+            if (shadow != null)
+            {
+                // Yatarken/bayılınca gölge yok; sandalyede daha geniş
+                bool upright = Quaternion.Angle(transform.rotation, Quaternion.identity) < 5f;
+                shadow.enabled = visible && upright;
+                shadow.transform.localScale = Vector3.one * (1.7f / (art.shadow.rect.width / art.shadow.pixelsPerUnit)) * (SitArt ? 1.35f : 1f);
+            }
         }
 
         public void SetSitInstant(bool sit)
@@ -278,7 +366,7 @@ namespace PuppetGame.Story
             HandFollows = true;
             StringsVisible = true;
             transform.rotation = Quaternion.identity;
-            transform.localScale = Vector3.one;
+            SetBaseScale(1f);
             SetFace(null);
             if (handRoot != null)
             {
@@ -289,10 +377,12 @@ namespace PuppetGame.Story
             SnapHand();
         }
 
+        Transform Tip(int i) => SitArt ? sitTips[i] : tips[i];
+
         public Vector3 StringMid(StringGroup g)
         {
             int i = g == StringGroup.Arms ? 1 : g == StringGroup.Head ? 2 : 4;
-            return Vector3.Lerp(rings[i].position, tips[i].position, 0.55f);
+            return Vector3.Lerp(rings[i].position, Tip(i).position, 0.55f);
         }
 
         // ---------------------------------------------------------------- Animasyon
@@ -300,8 +390,10 @@ namespace PuppetGame.Story
         void Update()
         {
             if (!built) return;
+            ApplyVisibility();
             float dt = Time.deltaTime;
             float t = Time.time;
+            float drop = SitArt ? 0f : sitDrop * sitT;   // oturan çizim kendi sandalyesinde: gövde inmez
             bool armsFree = cut[0], headFree = cut[1], legsFree = cut[2];
 
             if (Walking) walkPhase += dt * 8.5f * WalkAnimSpeed;
@@ -320,7 +412,8 @@ namespace PuppetGame.Story
 
             float bob = Walking ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.12f : 0f;
             float floatY = (!legsFree && sitT < 0.01f) ? Mathf.Sin(t * 1.6f) * 0.05f + 0.05f : 0f;
-            Body.localPosition = new Vector3(0, -sitDrop * sitT + bob + floatY + jerk * 0.2f, 0);
+            Body.localPosition = new Vector3(0, -drop + bob + floatY + jerk * 0.2f, 0);
+            if (sitRoot != null) sitRoot.localPosition = new Vector3(0, jerk * 0.15f, 0);
 
             // Kollar: ipe bağlıyken havada, kesilince sarkaç gibi düşer
             if (!armsFree)
@@ -358,7 +451,7 @@ namespace PuppetGame.Story
                 {
                     float lead = Walking ? 0.5f * Mathf.Sign(WalkDir) : 0f;
                     Vector3 target = transform.position + handOffset * transform.localScale.y
-                                     + new Vector3(Mathf.Sin(t * 0.7f) * 0.25f + lead, Mathf.Sin(t * 1.1f) * 0.15f - sitDrop * sitT, 0);
+                                     + new Vector3(Mathf.Sin(t * 0.7f) * 0.25f + lead, Mathf.Sin(t * 1.1f) * 0.15f - drop, 0);
                     handPos = Vector3.Lerp(handPos, target, 1f - Mathf.Exp(-6f * dt));
                 }
                 handRoot.position = handPos + handKick + (HandShake > 0f ? (Vector3)(Random.insideUnitCircle * HandShake) : Vector3.zero);
@@ -370,14 +463,14 @@ namespace PuppetGame.Story
         void LateUpdate()
         {
             if (!built || handRoot == null) return;
-            bool on = StringsVisible && Body.gameObject.activeSelf && handRoot.gameObject.activeSelf;
+            bool on = StringsVisible && visible && handRoot.gameObject.activeSelf;
             for (int i = 0; i < 5; i++)
             {
                 bool vis = on && snap[i] < 1f;
                 ropes[i].enabled = vis;
                 if (!vis) continue;
                 Vector3 a = rings[i].position;
-                Vector3 b = tips[i].position;
+                Vector3 b = Tip(i).position;
                 if (cut[GroupOf(i)]) b = Vector3.Lerp(b, a, snap[i]);
                 Vector3 d = b - a;
                 var tr = ropes[i].transform;
@@ -423,7 +516,7 @@ namespace PuppetGame.Story
         {
             Quaternion fromRot = transform.rotation;
             Vector3 fromPos = transform.position;
-            Vector3 fromScale = transform.localScale, endScale = Vector3.one * toScale;
+            Vector3 fromScale = transform.localScale, endScale = Vector3.one * toScale * baseScale;
             for (float t = 0; t < dur; t += Time.deltaTime)
             {
                 float e = t / dur;
@@ -441,14 +534,14 @@ namespace PuppetGame.Story
         /// <summary>Yatağa uzanır. bed = ayakların yeri, gövde -x yönüne yatar.</summary>
         public IEnumerator LieDown(Vector3 bed, float dur = 0.6f)
         {
-            yield return RotateMove(Quaternion.Euler(0, 0, 90f), bed + Vector3.up * halfWidth * LyingScale, dur, false, LyingScale);
+            yield return RotateMove(Quaternion.Euler(0, 0, 90f), bed + Vector3.up * halfWidth * LyingScale * baseScale, dur, false, LyingScale);
         }
 
         public void LieInstant(Vector3 bed)
         {
             transform.rotation = Quaternion.Euler(0, 0, 90f);
-            transform.localScale = Vector3.one * LyingScale;
-            transform.position = bed + Vector3.up * halfWidth * LyingScale;
+            transform.localScale = Vector3.one * LyingScale * baseScale;
+            transform.position = bed + Vector3.up * halfWidth * LyingScale * baseScale;
             SnapHand();
         }
 
@@ -462,7 +555,7 @@ namespace PuppetGame.Story
 
         public IEnumerator Faint()
         {
-            yield return RotateMove(Quaternion.Euler(0, 0, -90f), transform.position + new Vector3(0, halfWidth, 0), 0.7f, true, 1f);
+            yield return RotateMove(Quaternion.Euler(0, 0, -90f), transform.position + new Vector3(0, halfWidth * baseScale, 0), 0.7f, true, 1f);
             StorySfx.Play("thud");
         }
     }

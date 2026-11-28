@@ -102,7 +102,7 @@ namespace PuppetGame.Story
             edmund.Walking = false;
             edmund.SetSitInstant(false);
             edmund.transform.rotation = Quaternion.identity;
-            edmund.transform.localScale = Vector3.one;
+            edmund.SetBaseScale(target.characterScale);
             var p = target.Point(point);
             edmund.transform.position = new Vector3(p.x, p.y, edmund.transform.position.z);
             edmund.SetVisible(true);
@@ -121,6 +121,45 @@ namespace PuppetGame.Story
         IEnumerator Walk(string point, float speed = StoryTuning.WalkSpeed) => edmund.WalkTo(Here.Point(point), speed);
         static IEnumerator Wait(float s) { yield return new WaitForSeconds(s); }
         EdmundPuppet.Art Faces => edmund.art;
+
+        // ---------------------------------------------------------------- Yatak
+        // Home mekânında "InBed" objesi (Edmund_InBed çizimi) varsa yatakta o görünür; yoksa Edmund döndürülüp yatırılır.
+
+        GameObject InBedArt => Here != null && Here.Prop("InBed") != null ? Here.Prop("InBed").gameObject : null;
+
+        void LieInBedInstant()
+        {
+            var art = InBedArt;
+            if (art != null) { edmund.SetVisible(false); art.SetActive(true); }
+            else edmund.LieInstant(Here.Point("bed"));
+        }
+
+        IEnumerator LieInBed()
+        {
+            var art = InBedArt;
+            if (art == null) { yield return edmund.LieDown(Here.Point("bed")); yield break; }
+            yield return edmund.WalkTo(Here.Point("bedSide"));
+            yield return ui.Fade(1f, 0.25f);
+            edmund.SetVisible(false);
+            art.SetActive(true);
+            yield return ui.Fade(0f, 0.3f);
+        }
+
+        IEnumerator GetUp()
+        {
+            var art = InBedArt;
+            if (art == null || !art.activeSelf) { yield return edmund.WakeUp(Here.Point("wake")); yield break; }
+            // El ipleri çeker: yatak çizimi kaybolur, Edmund yanında dikilir
+            cam.Shake(0.2f, 0.08f);
+            art.SetActive(false);
+            edmund.transform.position = Here.Point("wake");
+            edmund.transform.rotation = Quaternion.identity;
+            edmund.SetBaseScale(Here.characterScale);
+            edmund.SetVisible(true);
+            edmund.SnapHand();
+            edmund.Jerk();
+            yield return Wait(0.5f);
+        }
 
         IEnumerator Go(LocationId id, string point)
         {
@@ -145,13 +184,13 @@ namespace PuppetGame.Story
         IEnumerator Day1Morning()
         {
             Goto(LocationId.Home, "wake");
-            edmund.LieInstant(Here.Point("bed"));
+            LieInBedInstant();
             ui.SetFade(0f);
-            yield return ui.Banner("GÜN 1", "Pazartesi", Color.white, 1.4f, true);
+            yield return ui.DayCard(1, "Pazartesi", 1.6f);
 
             StorySfx.Play("alarm");
             yield return Say("", "Alarm çalıyor. Yine aynı sabah.");
-            yield return edmund.WakeUp(Here.Point("wake"));
+            yield return GetUp();
             yield return Say("Edmund", "Kalkmak istemiyorum... ama ipler çoktan gerildi.");
 
             yield return Choose("Ne yapacaksın?",
@@ -272,13 +311,13 @@ namespace PuppetGame.Story
             State.Day = 2;
             ui.SetFade(1f);
             Goto(LocationId.Home, "wake");
-            edmund.LieInstant(Here.Point("bed"));
+            LieInBedInstant();
             ui.SetFade(0f);
-            yield return ui.Banner("GÜN 2", "Salı", Color.white, 1.4f, true);
+            yield return ui.DayCard(2, "Salı", 1.6f);
 
             StorySfx.Play("alarm");
             yield return Say("", "Yine sabah. Ama bu sefer ipler biraz daha gevşek.");
-            yield return edmund.WakeUp(Here.Point("wake"));
+            yield return GetUp();
 
             bool coffee = false, bed = false;
             while (!(coffee && bed))
@@ -302,9 +341,9 @@ namespace PuppetGame.Story
                 else
                 {
                     yield return Walk("wake");
-                    yield return edmund.LieDown(Here.Point("bed"));
+                    yield return LieInBed();
                     yield return Say("Edmund", "Biraz daha... sadece beş dakika.");
-                    yield return edmund.WakeUp(Here.Point("wake"));
+                    yield return GetUp();
                     yield return Say("", "El buna izin vermiyor.");
                     bed = true;
                 }
@@ -476,21 +515,18 @@ namespace PuppetGame.Story
         /// <summary>Kamera Edmund'a, sonra monitöre yaklaşır; beyaz flaşla 2D minigame ekranına geçilir.</summary>
         IEnumerator EnterMonitor(ScreenStyle style, System.Action<StoryScreen> onReady)
         {
-            var scr = Here.Prop("Screen");
-            cam.ZoomTo(edmund.transform.position + Vector3.up * 2.6f, 3.2f);
-            yield return Wait(0.6f);
-            yield return ui.Fade(1f, 0.3f);
-
-            edmund.SetVisible(false);
-            Vector3 target = scr != null ? scr.position : edmund.transform.position + Vector3.up * 2f;
-            cam.ZoomTo(target, 2.5f);
-            cam.Snap();
-            cam.ZoomTo(target, 0.7f);
-            yield return ui.Fade(0f, 0.3f);
-            yield return Wait(1.0f);
+            // Masalar kameraya dönük (monitörlerin arkası görünüyor): kamera Edmund'un yüzüne yaklaşır, ekrana bakıyor
+            float sc = Here != null ? Here.characterScale : 1f;
+            Vector3 face = edmund.transform.position + Vector3.up * (edmund.Sitting ? 2.9f : 3.2f) * sc;
+            cam.ZoomTo(face, 3.4f);
+            yield return Wait(0.5f);
+            cam.ZoomTo(face, 1.4f);
+            yield return Wait(0.9f);
 
             yield return ui.Fade(1f, 0.25f, Color.white);
             var screen = ui.CreateScreen(style);
+            cam.ReleaseZoom();
+            cam.Snap();
             yield return ui.Fade(0f, 0.3f);
             ui.SetFadeColor(Color.black);
             onReady(screen);

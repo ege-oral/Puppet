@@ -38,6 +38,8 @@ namespace PuppetGame.Story
         public Sprite windowSprite;
         public Sprite buttonSprite, buttonPressedSprite, buttonLockedSprite;
         public Sprite endCard, notebook, rhythmBackground, desktopBackground;
+        [Tooltip("Gün kapakları (1672x941, siyah zemin). Yoksa yazılı banner gösterilir.")]
+        public Sprite day1Card, day2Card;
 
         public RectTransform ScreenLayer { get; private set; }
         public RectTransform ChoiceLayer { get; private set; }
@@ -259,6 +261,35 @@ namespace PuppetGame.Story
                 float k = 1f - a / 0.5f;
                 group.alpha = k;
                 if (bg != null) bg.color = new Color(0, 0, 0, k);
+                yield return null;
+            }
+            Destroy(root.gameObject);
+        }
+
+        /// <summary>Gün kapağı: siyah ekranda kart belirir, bekler, kaybolur. Kart görseli yoksa yazılı banner.</summary>
+        public IEnumerator DayCard(int day, string sub, float hold)
+        {
+            var card = day == 1 ? day1Card : day2Card;
+            if (card == null)
+            {
+                yield return Banner("GÜN " + day, sub, Color.white, hold, true);
+                yield break;
+            }
+            var root = Stretch(Rect(BannerLayer, "DayCard", Vector2.zero, Vector2.zero));
+            var bg = Img(root, "Black", Color.black, Vector2.zero, Vector2.zero);
+            Stretch(bg.rectTransform);
+            var img = Img(root, "Art", new Color(1, 1, 1, 0), Vector2.zero, Vector2.zero);
+            Stretch(img.rectTransform);
+            img.sprite = card;
+            img.preserveAspect = true;
+            for (float t = 0; t < 0.5f; t += Time.deltaTime) { img.color = new Color(1, 1, 1, t / 0.5f); yield return null; }
+            img.color = Color.white;
+            yield return new WaitForSeconds(hold);
+            for (float t = 0; t < 0.6f; t += Time.deltaTime)
+            {
+                float k = 1f - t / 0.6f;
+                img.color = new Color(1, 1, 1, k);
+                bg.color = new Color(0, 0, 0, k);
                 yield return null;
             }
             Destroy(root.gameObject);

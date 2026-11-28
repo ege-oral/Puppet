@@ -95,6 +95,8 @@ namespace PuppetGame.EditorTools
             ui.notebook = S("Props/Prop_Notebook");
             ui.rhythmBackground = S("Minigames/MG_RhythmStreet");
             ui.desktopBackground = S("Minigames/MG_Desktop_Clean") ?? S("Minigames/MG_Desktop");
+            ui.day1Card = S("UI/UI_Day1");
+            ui.day2Card = S("UI/UI_Day2");
 
             var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
@@ -124,6 +126,9 @@ namespace PuppetGame.EditorTools
                 faceAmazed = S("Edmund/Faces/Face_Amazed"),
                 hand = S("Characters/GiantHand"),
                 rope = S("Edmund/Rope"),
+                sitting = S("Edmund/Edmund_Sitting"),
+                shadow = S("FX/Shadow"),
+                sleeve = S("Characters/GiantHand_Sleeve"),
             };
             edmundGo.transform.position = W(440, 760);
 
@@ -195,6 +200,9 @@ namespace PuppetGame.EditorTools
             loc.points = Child(go.transform, "Points");
             loc.props = Child(go.transform, "Props");
             loc.npcs = Child(go.transform, "Npcs");
+            // Ön plan: karakterlerin önünde duran nesneler (masalar). Kamera yaklaşınca daha hızlı büyür.
+            var fg = Child(go.transform, "Foreground");
+            fg.gameObject.AddComponent<ParallaxLayer>();
             go.SetActive(active);
             return loc;
         }
@@ -246,6 +254,19 @@ namespace PuppetGame.EditorTools
             var anchorPx = new Vector2(anchor.x * s.rect.width, anchor.y * s.rect.height);
             sr.transform.localPosition = (Vector3)((s.pivot - anchorPx) / s.pixelsPerUnit * scale);
             return sr;
+        }
+
+        /// <summary>Ayakların altında yumuşak gölge: karakter zemine basar.</summary>
+        static void Shadow(Transform parent, Vector3 feet, float width)
+        {
+            var sh = S("FX/Shadow");
+            if (sh == null) return;
+            var sr = new GameObject("Shadow", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+            sr.transform.SetParent(parent, false);
+            sr.transform.position = feet;
+            sr.sprite = sh;
+            sr.sortingOrder = -50;
+            sr.transform.localScale = Vector3.one * (width / (sh.rect.width / sh.pixelsPerUnit));
         }
 
         static SpriteRenderer Rope(Transform parent, Vector3 a, Vector3 b, float width, Color c, int order)
@@ -315,10 +336,33 @@ namespace PuppetGame.EditorTools
         }
 
         /// <summary>Çalışan kukla: çizim, tavana giden ipler (Gün 1) ve tepesinde dev el (Gün 2).</summary>
-        static void Worker(Transform parent, string n, Sprite s, Vector3 feet, float scale, float tint, int order)
+        /// <summary>Dev el çizimleri: GiantHand.png, GiantHand2.png, GiantHand3.png ... (kol şeridi hariç).</summary>
+        static List<Sprite> Hands()
+        {
+            var list = new List<Sprite>();
+            if (S("Characters/GiantHand") != null) list.Add(S("Characters/GiantHand"));
+            for (int i = 2; i <= 8; i++) { var h = S("Characters/GiantHand" + i); if (h != null) list.Add(h); }
+            return list;
+        }
+
+        /// <summary>Çizimin üst kenarındaki dolu bölge: (merkez x, genişlik), 0-1. Elin kolu buradan yukarı uzatılır.</summary>
+        static Vector2 TopSpan(Sprite s)
+        {
+            var tex = new Texture2D(2, 2);
+            if (!tex.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(s)))) return new Vector2(0.64f, 0.38f);
+            int y = tex.height - 3, min = -1, max = -1;
+            for (int x = 0; x < tex.width; x++)
+                if (tex.GetPixel(x, y).a > 0.5f) { if (min < 0) min = x; max = x; }
+            float w = tex.width;
+            Object.DestroyImmediate(tex);
+            return min < 0 ? new Vector2(0.64f, 0.38f) : new Vector2((min + max) * 0.5f / w, (max - min) / w);
+        }
+
+        static void Worker(Transform parent, string n, Sprite s, Vector3 feet, float scale, float tint, int order, int handVariant = 0)
         {
             var root = Empty(parent, n, feet);
             var npc = root.gameObject.AddComponent<WorkerNpc>();
+            Shadow(root, feet, 1.7f * scale);
             var visual = Child(root, "Visual");
             npc.visual = visual;
             float totalH = CanvasUnits * scale;
@@ -342,20 +386,19 @@ namespace PuppetGame.EditorTools
                 Rope(ceiling, a, a + Vector3.up * 12f, 0.05f * scale, ropeColor, order - 1);
                 Rope(handGo, a, ring + new Vector3((nx - 0.5f) * 0.3f * scale, 0, 0), 0.05f * scale, ropeColor, order - 1);
             }
-            var hand = S("Characters/GiantHand");
+            var hands = Hands();
+            var hand = hands.Count > 0 ? hands[handVariant % hands.Count] : null;
             if (hand != null)
             {
                 float handH = 2.5f * scale;
-                var hsr = SpriteAt(handGo, "GiantHand", hand, ring, handH, order + 1, new Vector2(0.494f, 1f - 0.95f));
+                // El, iplerin toplandığı noktaya alt kenarının ortasından oturur
+                var hsr = SpriteAt(handGo, "GiantHand", hand, ring, handH, order + 1, new Vector2(0.5f, FeetAnchor(hand)));
                 hsr.color = sr.color;
                 float handW = handH * hand.rect.width / hand.rect.height;
-                var sleeve = new GameObject("SleeveUp", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
-                sleeve.transform.SetParent(hsr.transform.parent, false);
-                sleeve.sprite = EdmundPuppet.WhiteSprite;
-                sleeve.sortingOrder = order + 1;
-                sleeve.color = new Color(0.257f * tint, 0.193f * tint, 0.158f * tint);
-                sleeve.transform.localPosition = new Vector3(((0.449f + 0.827f) * 0.5f - 0.494f) * handW, handH * 0.95f + 4f, 0f);
-                sleeve.transform.localScale = new Vector3(0.378f * handW, 8f, 1f);
+                var span = TopSpan(hand);
+                var bottomOfSleeve = new Vector3((span.x - 0.5f) * handW, handH * (1f - FeetAnchor(hand)) - 0.02f, 0f);
+                EdmundPuppet.AddSleeve(hsr.transform.parent, S("Characters/GiantHand_Sleeve"), bottomOfSleeve, span.y * handW, order + 1);
+                foreach (var srr in hsr.transform.parent.GetComponentsInChildren<SpriteRenderer>()) if (srr.name == "SleeveUp") srr.color = sr.color;
             }
             handGo.gameObject.SetActive(false);
         }
@@ -367,6 +410,7 @@ namespace PuppetGame.EditorTools
             bool placeholder = s == null;
             if (placeholder) s = Coworkers().FirstOrDefault();
             var root = Empty(parent, n, feet);
+            Shadow(root, feet, 1.8f * scale);
             var sr = SpriteAt(root, "Body", s, feet, CanvasUnits * scale, order, new Vector2(0.5f, FeetAnchor(s)));
             if (placeholder) sr.color = new Color(0.12f, 0.1f, 0.12f, 1f);
         }
@@ -376,6 +420,15 @@ namespace PuppetGame.EditorTools
         static Location Home(Transform world)
         {
             var l = NewLocation(world, LocationId.Home, S("Backgrounds/BG_Home"), true);
+            // Edmund yatakta uyurken: Edmund_InBed çizimi arka plandaki yatağın üstüne oturur
+            var inBed = S("Edmund/Edmund_InBed");
+            if (inBed != null)
+            {
+                float bedW = 360f / RefW * ViewW;
+                var bedArt = SpriteAt(l.props, "InBed", inBed, W(165, 688), bedW * inBed.rect.height / inBed.rect.width, 9, new Vector2(0.5f, FeetAnchor(inBed)));
+                bedArt.transform.parent.gameObject.SetActive(false);
+            }
+            Point(l, "bedSide", W(380, 760));
             Point(l, "bed", W(345, 505));
             Point(l, "wake", W(440, 760));
             Point(l, "coffee", W(985, 760));
@@ -385,6 +438,7 @@ namespace PuppetGame.EditorTools
 
         static Location Office(Transform world)
         {
+            if (S("Backgrounds/BG_Office_Empty") != null && S("Props/Prop_OfficeDesk") != null) return OfficeLayered(world);
             var l = NewLocation(world, LocationId.Office, S("Backgrounds/BG_Office"), false);
             var workers = Coworkers();
             // İki çalışan ilk masa grubunda, biri üçüncüde; ortadaki grup Edmund'un masası
@@ -401,6 +455,46 @@ namespace PuppetGame.EditorTools
             Point(l, "deskL", W(560, 705));
             Point(l, "stairs", W(1390, 705));
             Point(l, "bossExit", W(1665, 388));
+            return l;
+        }
+
+        /// <summary>
+        /// Katmanlı ofis (2.5D): masasız oda arkada, çalışanlar ve Edmund ortada, masalar önde.
+        /// Masalar gövdeleri örter; kişiler masa başında oturuyor gibi görünür. Kamera yaklaşınca masalar daha hızlı büyür.
+        /// </summary>
+        static Location OfficeLayered(Transform world)
+        {
+            var l = NewLocation(world, LocationId.Office, S("Backgrounds/BG_Office_Empty"), false);
+            const float S8 = 0.8f;                       // derin oda: karakterler küçük
+            l.characterScale = S8;
+            var desk = S("Props/Prop_OfficeDesk");
+            float deskW = 470f, deskBottom = 800f, seatY = 765f;
+            float deskWU = deskW / RefW * ViewW;
+            float deskHpx = deskW * desk.rect.height / desk.rect.width;
+            float[] groups = { 470f, 1120f };
+            // Masa görselinde iki monitör %28.9 ve %70.8'de; kişiler monitörlerin arkasına oturur
+            float Seat(int g, int side) => groups[g] + ((side == 0 ? 0.289f : 0.708f) - 0.5f) * deskW;
+
+            var fg = l.transform.Find("Foreground");
+            for (int g = 0; g < groups.Length; g++)
+                SpriteAt(fg, "Desk" + (g + 1), desk, W(groups[g], deskBottom), deskWU * desk.rect.height / desk.rect.width, 20, new Vector2(0.5f, FeetAnchor(desk)));
+
+            var workers = Coworkers();
+            var seats = new[] { Seat(0, 0), Seat(0, 1), Seat(1, 0) };
+            for (int i = 0; i < seats.Length; i++)
+                Worker(l.npcs, "Worker" + (i + 1), workers.Count > 0 ? workers[i % workers.Count] : null, W(seats[i], seatY), S8, 1f, 5, i);
+            // Patron sağdaki camlı odada
+            Free(l.npcs, "Boss", "Boss", W(1440, 680), 0.62f, 4);
+
+            float edSeat = Seat(1, 1);
+            Empty(l.props, "Screen", W(edSeat, deskBottom - deskHpx + deskHpx * 0.11f));
+            Point(l, "entrance", W(860, 560));
+            Point(l, "entranceIn", W(800, 690));
+            Point(l, "desk", W(edSeat, seatY));
+            Point(l, "storage", W(330, 600));
+            Point(l, "deskL", W(800, 700));
+            Point(l, "stairs", W(1300, 700));
+            Point(l, "bossExit", W(1585, 680));
             return l;
         }
 
