@@ -24,6 +24,8 @@ namespace Puppet.Prototype
         public bool patient;
         /// <summary>Release phase: this held balloon is the one to let go of now.</summary>
         public bool releaseNow;
+        /// <summary>This attempt already swapped this balloon to a new letter for free because of keyboard ghosting.</summary>
+        public bool ghostRerolled;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
@@ -111,7 +113,7 @@ namespace Puppet.Prototype
 
         [Header("Sequence")]
         [Tooltip("Never more than this many keys held at once (keyboard ghosting).")]
-        public int maxHeld = 5;
+        public int maxHeld = 4;
         [Tooltip("Minimum horizontal distance (in key widths) between consecutive letters.")]
         public float minJump = 3f;
         [Tooltip("Extra attempts after the first failure.")]
@@ -587,6 +589,7 @@ namespace Puppet.Prototype
                 b.key = b.originalKey;
                 b.state = BalloonState.Hidden;
                 b.releaseNow = false;
+                b.ghostRerolled = false;
             }
             stepIndex = 0;
             LayoutIndex = 0;
@@ -707,7 +710,8 @@ namespace Puppet.Prototype
                     }
                     else if (beat >= cur.popBeat)
                     {
-                        if (step.type == StepType.Grab && !(task != null && task.allAtOnce)) SuspectGhost(cur); // words: a timeout is just too slow
+                        // Words: a timeout is just too slow (swapping a letter would misspell them).
+                        if (!(task != null && task.allAtOnce) && ForgiveGhost(cur, step, beat)) break;
                         Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
                     }
                     break;
@@ -789,22 +793,54 @@ namespace Puppet.Prototype
         // ---------- Keyboard ghosting ----------
 
         /// <summary>
-        /// A letter popped without ever being pressed while 3+ others were held: probably the
-        /// keyboard couldn't report it (ghosting), not the player. Remember the combination and give
-        /// the instant retry a different letter, so nobody gets stuck on an impossible chord.
+        /// A letter timed out without ever being pressed while 3+ other letters were down: most
+        /// likely the keyboard couldn't report it (ghosting), not the player. Remember the
+        /// combination (never asked again on this machine) and, the first time per attempt, move the
+        /// balloon to a different letter with a fresh timer instead of failing: no pop, no lost
+        /// tension, no used retry. Returns true when the fail was forgiven.
         /// </summary>
-        void SuspectGhost(Balloon missed)
+        bool ForgiveGhost(Balloon missed, Step step, double beat)
         {
+            if (missed.patient) return false;
+
+            // What the keyboard actually reports as down right now (held caps, a swap's old key...).
             var held = new List<Key>();
-            foreach (var b in balloons)
-                if (b.state == BalloonState.Held) held.Add(b.key);
-            if (held.Count < KeyGhosting.MinHeldForGhost) return;
+            foreach (var k in keyX.Keys)
+                if (kbNow[k].isPressed) held.Add(k);
+            if (held.Count < KeyGhosting.MinHeldForGhost) return false;
 
             KeyGhosting.Record(held, missed.key);
             var used = new List<Key>();
-            foreach (var b in balloons) used.Add(b.originalKey);
-            var alt = ReplacementKey(missed.originalKey, held, used);
-            if (alt.HasValue) missed.originalKey = alt.Value; // StartAttempt resets key = originalKey
+            foreach (var b in balloons) { used.Add(b.originalKey); used.Add(b.key); }
+            var alt = ReplacementKey(missed.key, held, used);
+            if (!alt.HasValue) return false;
+
+            if (missed.ghostRerolled)
+            {
+                // Already forgave this one: a real fail now, but the retry gets the safe letter.
+                if (step.type == StepType.Grab) missed.originalKey = alt.Value; // StartAttempt resets key = originalKey
+                else step.swapTo = alt.Value;
+                return false;
+            }
+
+            missed.ghostRerolled = true;
+            double duration = missed.popBeat - missed.spawnBeat;
+            missed.key = alt.Value;
+            missed.spawnBeat = beat;
+            missed.popBeat = beat + duration;
+            sfx.pitch = 1f;
+            sfx.PlayOneShot(swapClip);
+            if (step.type == StepType.Swap)
+            {
+                step.swapTo = alt.Value;
+                SwapStarted?.Invoke(missed);
+            }
+            else
+            {
+                missed.originalKey = alt.Value; // retries keep the safe letter too
+                BalloonSpawned?.Invoke(missed);
+            }
+            return true;
         }
 
         /// <summary>A key close to <paramref name="original"/> (keeps the hand shape) that isn't used and

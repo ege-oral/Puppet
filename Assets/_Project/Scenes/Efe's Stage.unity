@@ -9811,7 +9811,7 @@ MonoBehaviour:
   pauseBeatsAfterFail: 2
   snapPauseBeats: 3
   successShineBeats: 1
-  maxHeld: 5
+  maxHeld: 4
   minJump: 3
   retries: 2
   failPenalty: 0.1
