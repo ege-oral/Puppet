@@ -360,7 +360,8 @@ namespace Puppet.PrototypeEditor
             hand.rig = rig;
             hand.wallZ = 1.15f;
             hand.handArt = LoadSprite("Assets/_Game/Art/Characters/GiantHand.png");      // Deniz's hand + cross bar
-            hand.sleeveArt = LoadSprite("Assets/_Game/Art/Characters/GiantHand_Sleeve.png"); // in front of the painted layers (transparent cards draw back-to-front by distance)
+            hand.sleeveArt = LoadSprite("Assets/_Game/Art/Characters/GiantHand_Sleeve.png");
+            hand.gripArt = LoadSprite("Assets/_Game/Art/Characters/GiandHandGrip.png");   // clenched: squeezing/lifting Edmund // in front of the painted layers (transparent cards draw back-to-front by distance)
 
             // Day 2+: the hand stops just guiding (each move is a toggle for playtests).
             var interference = new GameObject("Hand Interference").AddComponent<HandInterference>();
@@ -477,6 +478,9 @@ namespace Puppet.PrototypeEditor
             ImportPainted("Office", 131.7f, set.paintedSprites, f => set.paintedFloor = f);
             ImportPainted("Manager", 182.7f, set.managerSprites, null);
             set.grimsbySprite = LoadSprite("Assets/_Game/Art/Characters/Boss.png");
+            set.letterStackArt = LoadSprite(PropsDir + "Prop_LetterStack.png");
+            set.inkwellArt = LoadSprite(PropsDir + "Prop_Inkwell.png");
+            set.nameplateArt = LoadSprite(PropsDir + "Prop_Nameplate.png");
             set.monitorSprite = LoadSprite(PropsDir + "Prop_ManagerMonitor.png");
             set.coworkerSprites.Clear();
             set.partitionSprite = LoadSprite(PropsDir + "Prop_OfficePartition.png");

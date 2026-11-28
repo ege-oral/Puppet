@@ -27,7 +27,7 @@ namespace Puppet.Apartment
         public StageDirector director;
         [Tooltip("Rises partway with Edmund when the hand lifts him, so the squeezing hand stays in shot.")]
         public StageCamera stageCam;
-        [Range(0f, 1f)] public float cameraFollowsLift = 0.65f;
+        [Range(0f, 1f)] public float cameraFollowsLift = 1f;
 
         [Header("Escalating look")]
         public bool escalateLook = true;

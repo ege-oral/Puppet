@@ -110,6 +110,8 @@ namespace Puppet.Apartment
             sfx = gameObject.AddComponent<AudioSource>();
             clink = ProceduralAudio.Blip(1320f, 0.25f, 0.08f);
             applause = ProceduralAudio.Arpeggio(523f, 0.3f);
+            // Music notes and puffs around the accordion while he plays.
+            new GameObject("Accordion FX").AddComponent<AccordionFX>().Init(this, bellows, routine, edmund, game);
         }
 
         void OnDestroy()

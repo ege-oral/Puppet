@@ -244,6 +244,9 @@ namespace Puppet.Prototype
         /// <summary>The held caps were let go after a success (they fly off now).</summary>
         public event Action SequenceCleared;
 
+        [Tooltip("A DON'T letter stays up this share of a normal letter's time (lower = it comes and goes faster).")]
+        [Range(0.2f, 1f)] public float cursedTimeScale = 0.5f;
+
         [Tooltip("Tasks: after the whole sequence is held, keeping it held this long also completes it (no need to let go).")]
         public float holdToFinishSeconds = 1.5f;
         float successSince = -1f;
@@ -709,7 +712,8 @@ namespace Puppet.Prototype
                 }
                 cur.spawnBeat = Math.Max(step.startBeat, beat);
                 cur.popBeat = cur.patient ? double.MaxValue
-                    : cur.spawnBeat + (task != null ? task.beatsPerBalloon : Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
+                    : cur.spawnBeat + (task != null ? task.beatsPerBalloon : Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon)
+                      * (cur.kind == BalloonKind.Cursed ? cursedTimeScale : 1f); // DON'Ts flash by
 
                 if (step.type == StepType.Release)
                 {
@@ -816,7 +820,9 @@ namespace Puppet.Prototype
                 // Next step on the next beat (at least a quarter beat away).
                 // Lesson 1 doesn't wait for the beat: the next letter shows up right away.
                 var curBalloon = balloons[steps[stepIndex - 1].balloon];
-                steps[stepIndex].startBeat = curBalloon.patient || (task != null && task.allAtOnce) ? double.MinValue : Math.Ceiling(beat + 0.25);
+                steps[stepIndex].startBeat = curBalloon.patient || (task != null && task.allAtOnce) ? double.MinValue
+                    : curBalloon.kind == BalloonKind.Cursed ? Math.Ceiling((beat + 0.1) * 2.0) / 2.0 // after a DON'T: the next half beat
+                    : Math.Ceiling(beat + 0.25);
                 return;
             }
 

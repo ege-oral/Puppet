@@ -16,6 +16,15 @@ namespace Puppet.Prototype
         [Header("Drawn hand (Deniz's GiantHand: a hand gripping a cross bar with rings)")]
         [Tooltip("Empty = the procedural placeholder hand.")]
         public Sprite handArt;
+        [Tooltip("The same hand clenched into a fist on the bar (GiandHandGrip): shown while it squeezes and lifts Edmund.")]
+        public Sprite gripArt;
+        [Tooltip("Squeeze (0..1) above which the clenched drawing shows.")]
+        [Range(0f, 1f)] public float gripFrom = 0.3f;
+        // The fist drawing's rings sit ~1.7% higher and its sleeve ~3.2% further left than the open hand's:
+        // shift it down so the strings stay on its rings, and slide the tiled sleeve to meet its cuff.
+        const float GripDropY = 0.017f, GripSleeveShiftX = -0.032f;
+        SpriteRenderer grip, sleeve;
+        float sleeveBaseX, drawnW;
         [Tooltip("Seamless sleeve strip, tiled up from the cuff out of frame.")]
         public Sprite sleeveArt;
         // Ring screws on the drawn bar (x from left, y from top, 0..1), as in Deniz's EdmundPuppet.
@@ -43,6 +52,15 @@ namespace Puppet.Prototype
         [Header("Motion")]
         [Tooltip("Seconds the hand lags behind the bar (a hand, not a rigid mount).")]
         public float follow = 0.05f;
+        [Tooltip("Walking: how far ahead of Edmund the hand leads, at full walking speed (world units).")]
+        public float walkLead = 0.45f;
+        [Tooltip("Walking: how far the wrist tips forward at full speed (degrees).")]
+        public float walkTilt = 9f;
+        [Tooltip("Seconds for the lead to build up and settle (higher = lazier, more swing).")]
+        public float leadTime = 0.25f;
+        [Tooltip("Edmund's top walking speed (world units/s), to measure how fast he's going.")]
+        public float walkSpeed = 2.8f;
+        float lead, leadVel;
         public float shadowFollow = 0.12f;
 
         [Header("Fingers (idle life, so the hand never looks frozen)")]
@@ -163,6 +181,23 @@ namespace Puppet.Prototype
             if (fingerMat != null) Destroy(fingerMat);
         }
 
+        // Clenched on the bar while it squeezes: swap to the fist drawing (same tint, same rings).
+        void UpdateGrip()
+        {
+            if (grip == null) return;
+            bool clenched = squeeze > gripFrom;
+            grip.enabled = clenched;
+            grip.color = hand.color;
+            // The open-hand renderer stays the parent (the strings hang on it): only its picture hides.
+            hand.enabled = !clenched;
+            if (sleeve != null)
+            {
+                var p = sleeve.transform.localPosition;
+                p.x = sleeveBaseX + (clenched ? GripSleeveShiftX * drawnW : 0f);
+                sleeve.transform.localPosition = p;
+            }
+        }
+
         // Deniz's hand + bar: sized so its end rings sit where Edmund's arm strings hang, the strings
         // re-hung on its drawn rings, our plain bar hidden, the sleeve tiled up out of frame.
         void UseDrawnHand()
@@ -187,10 +222,23 @@ namespace Puppet.Prototype
             Hang(4, P(RingB));                         // head
             gripOffset = (l + r) * 0.5f;
             rig.HideBarArt();
+            drawnW = nativeW;
+            if (gripArt != null)
+            {
+                grip = new GameObject("Grip").AddComponent<SpriteRenderer>();
+                grip.transform.SetParent(hand.transform, false);
+                grip.sprite = gripArt;
+                grip.sortingOrder = sortingOrder;
+                float gw = gripArt.rect.width / gripArt.pixelsPerUnit, gh = gripArt.rect.height / gripArt.pixelsPerUnit;
+                grip.transform.localScale = new Vector3(nativeW / gw, nativeH / gh, 1f); // same canvas as the open hand
+                grip.transform.localPosition = new Vector3(0f, -GripDropY * nativeH, 0f);
+                grip.enabled = false;
+            }
 
             if (sleeveArt != null)
             {
                 var sl = new GameObject("Sleeve").AddComponent<SpriteRenderer>();
+                sleeve = sl;
                 sl.transform.SetParent(hand.transform, false);
                 sl.sprite = sleeveArt;
                 sl.drawMode = SpriteDrawMode.Tiled;
@@ -201,6 +249,7 @@ namespace Puppet.Prototype
                 sl.transform.localScale = Vector3.one * s;
                 sl.size = new Vector2(natW, len / s);
                 sl.transform.localPosition = new Vector3(((SleeveX0 + SleeveX1) * 0.5f - 0.5f) * nativeW, nativeH * 0.5f - 0.02f + len * 0.5f, 0f);
+                sleeveBaseX = sl.transform.localPosition.x;
             }
         }
 
@@ -244,19 +293,24 @@ namespace Puppet.Prototype
             float kick = jerk >= 0f ? jerk * jerk * 0.5f : -jerk * jerk * 0.9f;
             // Anger: a fine tremble, and the jerk kicks the hand up before it settles.
             var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger + 0.1f * squeeze);
-            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick, ref vel, follow);
+            // Walking: the hand leads a little in the direction he moves (the strings slant back to him).
+            float vxBar = (bar.position.x - lastX) / dt;
+            float leadTarget = Mathf.Clamp(vxBar / Mathf.Max(0.1f, walkSpeed), -1f, 1f);
+            lead = Mathf.SmoothDamp(lead, leadTarget, ref leadVel, leadTime);
+            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick + Vector3.right * (lead * walkLead), ref vel, follow);
             hand.color = Color.Lerp(Color.white, angrySkin, Mathf.Clamp01(anger + squeeze * 0.5f));
+            UpdateGrip();
             UpdateFingers();
             // Clenching: the hand squashes onto the bar and shakes.
             float sq = squeeze * (1f + 0.15f * Mathf.Sin(Time.time * 40f));
             hand.transform.localScale = new Vector3(baseHandScale.x * (1f - 0.07f * sq), baseHandScale.y * (1f + 0.05f * sq), baseHandScale.z);
             // The wrist trails the motion a little: dragging right tilts the hand left.
-            float vx = (bar.position.x - lastX) / dt;
             lastX = bar.position.x;
             // The bar's visible slope (stays sensible while the bar is spun round when the strings tangle).
             var right = bar.right;
             float barSlope = Mathf.Atan2(right.y * Mathf.Sign(right.x + 1e-5f), Mathf.Abs(right.x) + 1e-4f) * Mathf.Rad2Deg;
-            float tilt = Mathf.Clamp(-vx * 2.5f, -10f, 10f) + barSlope;
+            // The wrist tips forward with the walk (top of the hand leading), from the smoothed lead.
+            float tilt = -lead * walkTilt + barSlope;
             // (Drawn hand: the tangle spins it round too, so its strings cross.)
             t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, handArt != null ? rig.barSpin : 0f, tilt), 1f - Mathf.Exp(-10f * dt));
 

@@ -68,6 +68,8 @@ namespace Puppet.Prototype
         static readonly Color KeyRed = new(0.85f, 0.3f, 0.2f);
 
         RectTransform root, bellowsBody, ghost, leftEnd, rightEnd;
+        RectTransform ghostL, ghostM, ghostR; // the drawn gauge's outline: the accordion's own shape, cut in three like it
+        float ghostPadPx;
         Image bodyImg, keyImg;
         readonly RectTransform[] pleats = new RectTransform[6];
         float phraseSum;
@@ -189,9 +191,10 @@ namespace Puppet.Prototype
             bellowsBody.sizeDelta = new Vector2(w, h);
             if (drawn)
             {
-                // Around the whole accordion at its target width (both ends included), centred on it.
-                ghost.sizeDelta = new Vector2(endLW + gw + endRW + ghostPadding * 2f, h + ghostPadding * 2f);
-                ghost.anchoredPosition = new Vector2((endRW - endLW) * 0.5f, 0f);
+                // The accordion's silhouette, padded out, at its target width (the middle stretches like the bellows).
+                ghostM.sizeDelta = new Vector2(gw, h + ghostPadPx * 2f);
+                ghostL.anchoredPosition = new Vector2(-gw * 0.5f - ghostL.sizeDelta.x * 0.5f, 0f);
+                ghostR.anchoredPosition = new Vector2(gw * 0.5f + ghostR.sizeDelta.x * 0.5f, 0f);
             }
             else ghost.sizeDelta = new Vector2(gw + ghostPadding * 2f, h + ghostPadding * 2f);
             leftEnd.anchoredPosition = new Vector2(-w * 0.5f - endLW * 0.5f, 0f);
@@ -313,7 +316,7 @@ namespace Puppet.Prototype
             leftEnd.GetComponent<Image>().sprite = Slice(full.x, x0);
             rightEnd = Rect("EndR", root, Color.white, new Vector2(endRW, h));
             rightEnd.GetComponent<Image>().sprite = Slice(x1, full.xMax);
-            ghost.SetAsFirstSibling(); // the cream outline of where they should be, behind everything
+            BuildShapedGhost(full, scale, endLW, bellowsW, endRW);
         }
 
         void BuildSpaceKey()
@@ -340,6 +343,85 @@ namespace Puppet.Prototype
             img.color = c;
             img.raycastTarget = false;
             return img.rectTransform;
+        }
+
+        // The cream target outline shaped like the accordion: its silhouette grown by ghostPadding,
+        // drawn as a line, cut in three (left end / bellows / right end) so the middle can stretch.
+        void BuildShapedGhost(Rect full, float scale, float lw, float bw, float rw)
+        {
+            ghost.gameObject.SetActive(false); // the rectangle is only for the box gauge
+            const float line = 8f;
+            float pad = ghostPadding + line;
+            ghostPadPx = pad;
+            int P = Mathf.CeilToInt(pad) + 2;
+            int aw = Mathf.Max(1, Mathf.RoundToInt(lw + bw + rw)), ah = Mathf.Max(1, Mathf.RoundToInt(h));
+            int W = aw + 2 * P, H = ah + 2 * P;
+
+            // The drawing's alpha at canvas size (works for textures that aren't CPU-readable).
+            var tex = accordionArt.texture;
+            var rt = RenderTexture.GetTemporary(aw, ah, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(tex, rt, new Vector2(full.width / tex.width, full.height / tex.height), new Vector2(full.x / tex.width, full.y / tex.height));
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var read = new Texture2D(aw, ah, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, aw, ah), 0, 0);
+            read.Apply();
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            var src = read.GetPixels32();
+            Destroy(read);
+
+            // Distance from the silhouette (two-pass chamfer).
+            const float Big = 1e6f, D = 1.41421f;
+            var dist = new float[W * H];
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int sx = x - P, sy = y - P;
+                bool solid = sx >= 0 && sy >= 0 && sx < aw && sy < ah && src[sy * aw + sx].a > 100;
+                dist[y * W + x] = solid ? 0f : Big;
+            }
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int i = y * W + x; float d = dist[i];
+                if (x > 0) d = Mathf.Min(d, dist[i - 1] + 1f);
+                if (y > 0) { d = Mathf.Min(d, dist[i - W] + 1f); if (x > 0) d = Mathf.Min(d, dist[i - W - 1] + D); if (x < W - 1) d = Mathf.Min(d, dist[i - W + 1] + D); }
+                dist[i] = d;
+            }
+            for (int y = H - 1; y >= 0; y--)
+            for (int x = W - 1; x >= 0; x--)
+            {
+                int i = y * W + x; float d = dist[i];
+                if (x < W - 1) d = Mathf.Min(d, dist[i + 1] + 1f);
+                if (y < H - 1) { d = Mathf.Min(d, dist[i + W] + 1f); if (x < W - 1) d = Mathf.Min(d, dist[i + W + 1] + D); if (x > 0) d = Mathf.Min(d, dist[i + W - 1] + D); }
+                dist[i] = d;
+            }
+
+            // A line between (pad - line) and pad away from the accordion.
+            var px = new Color32[W * H];
+            for (int i = 0; i < px.Length; i++)
+            {
+                float d = dist[i];
+                float a = Mathf.Clamp01(d - (pad - line) + 0.5f) * Mathf.Clamp01(pad - d + 0.5f);
+                px[i] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+            var outline = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            outline.SetPixels32(px);
+            outline.Apply();
+
+            // Cut where the drawing is cut.
+            float cutL = P + lw, cutR = P + lw + bw;
+            Sprite Piece(float a, float b) => Sprite.Create(outline, new Rect(a, 0, b - a, H), new Vector2(0.5f, 0.5f), 100f);
+            ghostL = Rect("GhostL", root, Cream, new Vector2(cutL, H));
+            ghostL.GetComponent<Image>().sprite = Piece(0, cutL);
+            ghostM = Rect("GhostM", root, Cream, new Vector2(bw, H));
+            ghostM.GetComponent<Image>().sprite = Piece(cutL, cutR);
+            ghostR = Rect("GhostR", root, Cream, new Vector2(W - cutR, H));
+            ghostR.GetComponent<Image>().sprite = Piece(cutR, W);
+            ghostPadPx = P;
+            // Behind everything.
+            ghostR.SetAsFirstSibling(); ghostM.SetAsFirstSibling(); ghostL.SetAsFirstSibling();
         }
 
         static Sprite frame;

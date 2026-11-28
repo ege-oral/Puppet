@@ -65,6 +65,9 @@ namespace Puppet.Apartment
         /// <summary>The painted safe in front of the box cabinet: it fades out as the cabinet opens.</summary>
         [field: SerializeField, HideInInspector] public SpriteRenderer SafeFront { get; private set; }
 
+        [Header("Grimsby's desk (Vintage Desk Writing Essentials, cut by Tools/cut_props.py)")]
+        public Sprite letterStackArt, inkwellArt, nameplateArt;
+
         Sprite P(string n) => paintedSprites.Find(x => x != null && x.name == n);
         Sprite M(string n) => managerSprites.Find(x => x != null && x.name == n);
         bool IsPainted => painted && P("Wall") != null && paintedFloor != null;
@@ -264,12 +267,20 @@ namespace Puppet.Apartment
             float lift = paintedLook ? 0.1f : 0f; // the painted desk top sits a little higher
             TypewriterSpot = Spot(r, "TypewriterSpot", 0f);
             SignSpot = Spot(r, "SignSpot", 8.9f);
-            for (int i = 0; i < 4; i++) // a stack of papers waiting for his signature
-                Prims.Box(r, "Papers", new Vector3(9.2f, 0.88f + lift + i * 0.03f, 1.3f - lift * 3f), new Vector3(0.45f, 0.02f, 0.32f), new Color(0.96f, 0.92f, 0.82f))
-                    .localRotation = Quaternion.Euler(0f, i * 7f, 0f);
-            Prims.Box(r, "InkPot", new Vector3(9.6f, 0.93f + lift, 1.4f - lift * 3f), new Vector3(0.12f, 0.12f, 0.12f), new Color(0.1f, 0.1f, 0.2f), PrimitiveType.Cylinder);
-            Prims.Box(r, "Quill", new Vector3(9.62f, 1.08f + lift, 1.4f - lift * 3f), new Vector3(0.02f, 0.3f, 0.06f), new Color(0.95f, 0.95f, 0.92f))
-                .localRotation = Quaternion.Euler(0f, 0f, -20f);
+            if (letterStackArt != null && inkwellArt != null)
+            {
+                DeskProp(r, "Letters", letterStackArt, 9.1f, 0.78f);   // tied letters waiting for his signature
+                DeskProp(r, "Inkwell", inkwellArt, 9.72f, 0.38f);        // ink and quill
+            }
+            else
+            {
+                for (int i = 0; i < 4; i++) // a stack of papers waiting for his signature
+                    Prims.Box(r, "Papers", new Vector3(9.2f, 0.88f + lift + i * 0.03f, 1.3f - lift * 3f), new Vector3(0.45f, 0.02f, 0.32f), new Color(0.96f, 0.92f, 0.82f))
+                        .localRotation = Quaternion.Euler(0f, i * 7f, 0f);
+                Prims.Box(r, "InkPot", new Vector3(9.6f, 0.93f + lift, 1.4f - lift * 3f), new Vector3(0.12f, 0.12f, 0.12f), new Color(0.1f, 0.1f, 0.2f), PrimitiveType.Cylinder);
+                Prims.Box(r, "Quill", new Vector3(9.62f, 1.08f + lift, 1.4f - lift * 3f), new Vector3(0.02f, 0.3f, 0.06f), new Color(0.95f, 0.95f, 0.92f))
+                    .localRotation = Quaternion.Euler(0f, 0f, -20f);
+            }
             BuildCabinet(r, 7.0f);
             AwayHat = new GameObject("AwayHat").transform; // his top hat left on the desk: he's out
             AwayHat.SetParent(r, false);
@@ -291,8 +302,18 @@ namespace Puppet.Apartment
                 Prims.GlowBox(r, "GScreen", new Vector3(11.0f, 1.2f + lift, 1.65f), new Vector3(0.7f, 0.45f, 0.02f), new Color(0.2f, 0.35f, 0.75f));
                 Prims.Box(r, "GStand", new Vector3(11.0f, 0.95f + lift, 1.75f), new Vector3(0.08f, 0.2f, 0.08f), new Color(0.15f, 0.15f, 0.16f));
             }
-            Prims.Box(r, "Nameplate", new Vector3(10f, 0.95f, 0.88f), new Vector3(0.9f, 0.16f, 0.04f), new Color(0.85f, 0.7f, 0.3f));
-            Prims.Label(r, "T. GRIMSBY", new Vector3(10f, 0.95f, 0.85f), 0.012f, new Color(0.2f, 0.12f, 0.05f));
+            if (nameplateArt != null)
+            {
+                var plate = DeskProp(r, "Nameplate", nameplateArt, 10.05f, 0.95f);
+                // The name on its brass plate (the plate sits a little above the drawing's middle).
+                var lp = plate.transform.localPosition;
+                Prims.Label(r, "T. GRIMSBY", new Vector3(10.05f, lp.y + plate.bounds.size.y * 0.13f, DeskPropZ - 0.02f), 0.01f, new Color(0.2f, 0.12f, 0.05f));
+            }
+            else
+            {
+                Prims.Box(r, "Nameplate", new Vector3(10f, 0.95f, 0.88f), new Vector3(0.9f, 0.16f, 0.04f), new Color(0.85f, 0.7f, 0.3f));
+                Prims.Label(r, "T. GRIMSBY", new Vector3(10f, 0.95f, 0.85f), 0.012f, new Color(0.2f, 0.12f, 0.05f));
+            }
 
             Grimsby = paintedLook && grimsbySprite != null
                 ? GrimsbySprite(r, new Vector3(GrimsbyX, 0f, 1.45f))
@@ -369,6 +390,19 @@ namespace Puppet.Apartment
             Prims.Box(s, "Ribbon", new Vector3(0.12f, -0.42f, -0.01f), new Vector3(0.06f, 0.22f, 0.01f), new Color(0.75f, 0.1f, 0.12f))
                 .localRotation = Quaternion.Euler(0f, 0f, 15f);
             return s;
+        }
+
+        // Drawn props standing on Grimsby's desk top, in front of him and the painted desk front.
+        const float DeskTopY = 0.94f, DeskPropZ = 0.98f;
+        public const int DeskPropOrder = -17;
+
+        /// <summary>A drawn prop standing on Grimsby's desk, <paramref name="width"/> world units wide.</summary>
+        public static SpriteRenderer DeskProp(Transform r, string name, Sprite sp, float x, float width)
+        {
+            float w = sp.rect.width / sp.pixelsPerUnit, h = sp.rect.height / sp.pixelsPerUnit, k = width / w;
+            var sr = InkArt.Add(name, r, sp, new Vector3(x, DeskTopY + h * k * 0.5f, DeskPropZ), DeskPropOrder);
+            sr.transform.localScale = Vector3.one * k;
+            return sr;
         }
 
         static Transform Spot(Transform r, string name, float x)
