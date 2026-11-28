@@ -58,6 +58,8 @@ namespace Puppet.Apartment
             public float minBeats = 1.8f;
             [Tooltip("Fixed letters (the shower's H C S) become random, spread-out letters.")]
             public bool randomLetters = true;
+            [Tooltip("Letters that must be pressed twice (tap, then press and hold), on top of the task's own.")]
+            public int doubles = 1;
         }
 
         [Header("Harder mornings (Day 2+): applied on top of each station's own task")]
@@ -66,8 +68,8 @@ namespace Puppet.Apartment
         public int maxHeldKeys = 4;
         public List<DayDifficulty> dayDifficulty = new()
         {
-            new DayDifficulty { day = 2, extraKeys = 1, extraDonts = 1, beatsScale = 0.85f, minBeats = 1.8f },
-            new DayDifficulty { day = 3, extraKeys = 2, extraDonts = 2, beatsScale = 0.7f, minBeats = 1.4f },
+            new DayDifficulty { day = 2, extraKeys = 1, extraDonts = 1, beatsScale = 0.85f, minBeats = 1.8f, doubles = 1 },
+            new DayDifficulty { day = 3, extraKeys = 2, extraDonts = 2, beatsScale = 0.7f, minBeats = 1.4f, doubles = 2 },
         };
 
         [Header("Tutorial (first task of Day 1)")]
@@ -383,6 +385,14 @@ namespace Puppet.Apartment
             var cursedIdx = new int[cursed];
             for (int i = 0; i < cursed; i++) cursedIdx[i] = i * 2 + 1;
 
+            // Double-press letters: picked among the letters to hold (not the first one, if there's a choice).
+            var holdIdx = new List<int>();
+            for (int i = 0; i < normal + cursed; i++) if (System.Array.IndexOf(cursedIdx, i) < 0) holdIdx.Add(i);
+            if (holdIdx.Count > 1) holdIdx.RemoveAt(0);
+            for (int i = holdIdx.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (holdIdx[i], holdIdx[j]) = (holdIdx[j], holdIdx[i]); }
+            int doubleCount = Mathf.Clamp((t.doubleIndices?.Length ?? 0) + d.doubles, 0, t.allAtOnce ? 0 : holdIdx.Count);
+            var doubleIdx = holdIdx.GetRange(0, doubleCount).ToArray();
+
             float beats = t.patient ? 3f : t.beatsPerBalloon;
             return new TaskSpec
             {
@@ -391,6 +401,7 @@ namespace Puppet.Apartment
                 keys = d.randomLetters || t.keys == null || t.keys.Length != normal + cursed ? System.Array.Empty<string>() : t.keys,
                 length = normal + cursed,
                 cursedIndices = cursedIdx,
+                doubleIndices = doubleIdx,
                 patient = false, // from Day 2 letters pop: no more waiting
                 beatsPerBalloon = Mathf.Max(d.minBeats, beats * d.beatsScale),
                 waitForRelease = t.waitForRelease,

@@ -56,6 +56,9 @@ namespace Puppet.Prototype
             public Vector2 pos;
             public bool placed, done;
             public float perfectTime = -1f;
+            public RectTransform pips;   // double-press letter: two dots under the cap
+            public Image[] pipDots;
+            public float tapFlash;       // 1 on the first tap of a double-press letter, fading
         }
 
         static readonly Color Gold = new(1f, 0.82f, 0.3f);
@@ -113,6 +116,7 @@ namespace Puppet.Prototype
             game.SwapStarted += OnSwap;
             game.StringSnapped += OnSnapped;
             game.BalloonGrabbed += OnGrabbed;
+            game.BalloonTapped += OnTapped;
         }
 
         void OnDisable()
@@ -124,6 +128,16 @@ namespace Puppet.Prototype
             game.SwapStarted -= OnSwap;
             game.StringSnapped -= OnSnapped;
             game.BalloonGrabbed -= OnGrabbed;
+            game.BalloonTapped -= OnTapped;
+        }
+
+        void OnTapped(Balloon b)
+        {
+            if (b.taps == 0) return; // the first tap was forgotten (too slow): the dot just goes dark
+            var list = game.Balloons;
+            for (int i = 0; i < list.Count && i < slots.Count; i++)
+                if (list[i] == b) slots[i].tapFlash = 1f;
+            keyboard?.GetView(b.key)?.Shake(0.4f);
         }
 
         void OnGrabbed(Balloon b)
@@ -245,6 +259,12 @@ namespace Puppet.Prototype
                             tint = Color.Lerp(Color.white, DangerTint, p * p);
                             rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
                         }
+                        // Double-press: the first tap gives the cap a little bump.
+                        if (s.tapFlash > 0f)
+                        {
+                            s.tapFlash = Mathf.Max(0f, s.tapFlash - Time.deltaTime / 0.2f);
+                            scale *= 1f + 0.15f * Mathf.Sin(s.tapFlash * Mathf.PI);
+                        }
                         break;
                     }
                     case BalloonState.Swapping:
@@ -336,6 +356,12 @@ namespace Puppet.Prototype
                 s.root.localScale = new Vector3(scale * flipX, scale, 1f);
                 // Cursed = a cross over the cap instead of words.
                 s.cross.gameObject.SetActive(cursed && state == BalloonState.Inflating);
+                // Double-press = two dots under the cap; one lights per press.
+                bool showPips = b != null && b.doubleTap && state == BalloonState.Inflating;
+                s.pips.gameObject.SetActive(showPips);
+                if (showPips)
+                    for (int d = 0; d < s.pipDots.Length; d++)
+                        s.pipDots[d].color = d < b.taps ? Gold : new Color(Cream.r, Cream.g, Cream.b, 0.45f);
                 s.root.localRotation = Quaternion.Euler(tilt, 0, rot);
                 s.capTilt.Tilt = tilt;
                 s.faceTilt.Tilt = tilt;
@@ -351,8 +377,12 @@ namespace Puppet.Prototype
                 s.glow.color = new Color(1f, 0.72f, 0.4f, 0.55f * shine);
                 s.glow.rectTransform.localScale = Vector3.one * (1f + 0.15f * shine);
                 s.group.alpha = alpha;
-                s.tag.text = tag; // "DON'T" on cursed balloons, "PERFECT" on on-beat grabs
-                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f) : new Color(Gold.r, Gold.g, Gold.b, flash);
+                bool doubleTag = b != null && b.doubleTap && state == BalloonState.Inflating;
+                if (doubleTag) tag = "DOUBLE"; // press it twice
+                s.tag.text = tag; // "DON'T" on cursed balloons, "DOUBLE" on double-press ones, "PERFECT" on on-beat grabs
+                s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f)
+                    : doubleTag ? Gold
+                    : new Color(Gold.r, Gold.g, Gold.b, flash);
                 s.rope.enabled = !cursed;
             }
 
@@ -598,6 +628,21 @@ namespace Puppet.Prototype
                 bar.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
             }
             s.cross.gameObject.SetActive(false);
+
+            // Double-press mark: two dots either side of the string, just under the cap.
+            float pip = capWidth * 0.16f;
+            s.pips = NewRect("DoublePress", s.root);
+            s.pips.anchoredPosition = new Vector2(0f, -capH * 0.5f - pip * 0.9f);
+            s.pipDots = new Image[2];
+            for (int d = 0; d < 2; d++)
+            {
+                var dot = NewImage("Dot", s.pips, Cream);
+                dot.sprite = circle;
+                dot.rectTransform.sizeDelta = new Vector2(pip, pip);
+                dot.rectTransform.anchoredPosition = new Vector2((d == 0 ? -1f : 1f) * pip * 0.85f, 0f);
+                s.pipDots[d] = dot;
+            }
+            s.pips.gameObject.SetActive(false);
 
             s.tag = Txt("Tag", s.root, 30, new Vector2(0f, capWidth * ArtAspect * 0.5f + 24f));
             s.tag.fontStyle = FontStyle.Bold;

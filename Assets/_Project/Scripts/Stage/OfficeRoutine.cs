@@ -126,8 +126,8 @@ namespace Puppet.Apartment
             signature.Blotted += OnBlotted;
             if (simon != null)
             {
-                simon.Demonstrate += d => PlayMove(grimsby, d, false);
-                simon.Performed += d => PlayMove(edmund.transform, d, true);
+                simon.Demonstrate += d => StartCoroutine(Move(grimsby, d, false));
+                simon.Performed += d => StartCoroutine(Move(edmund.transform, d, true));
                 simon.Missed += () => edmund.SetFace("Surprised");
                 simon.Done += OnDrillDone;
             }
@@ -377,33 +377,6 @@ namespace Puppet.Apartment
             DrillDone = true;
             edmund.SetFace("Sad"); // he did exactly as he was told
             Finish();
-        }
-
-        // One move at a time per puppet: a double move (or fast presses) restarts the move from the
-        // rest pose, so a second hop never starts from mid-air and leaves the puppet floating.
-        readonly Dictionary<Transform, (Coroutine routine, Vector3 pos, Vector3 scale)> moving = new();
-
-        void PlayMove(Transform t, SimonDir d, bool isEdmund)
-        {
-            if (moving.TryGetValue(t, out var m))
-            {
-                if (m.routine != null) StopCoroutine(m.routine);
-                var p = t.localPosition;
-                p.y = m.pos.y;
-                if (!isEdmund) p.x = m.pos.x; // Edmund's x belongs to the walker
-                t.localPosition = p;
-                t.localScale = m.scale;
-                moving.Remove(t);
-            }
-            var rest = (t.localPosition, t.localScale);
-            var routine = StartCoroutine(MoveThenClear(t, d, isEdmund));
-            if (routine != null && t != null) moving[t] = (routine, rest.Item1, rest.Item2);
-        }
-
-        IEnumerator MoveThenClear(Transform t, SimonDir d, bool isEdmund)
-        {
-            yield return Move(t, d, isEdmund);
-            moving.Remove(t);
         }
 
         // Simon moves, for Grimsby (his box puppet) and Edmund: hop, bow, a step to the side and back.

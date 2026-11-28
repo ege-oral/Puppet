@@ -4652,12 +4652,14 @@ MonoBehaviour:
     beatsScale: 0.85
     minBeats: 1.8
     randomLetters: 1
+    doubles: 1
   - day: 3
     extraKeys: 2
     extraDonts: 2
     beatsScale: 0.7
     minBeats: 1.4
     randomLetters: 1
+    doubles: 2
   tutorial: 1
   firstHint: press and hold
   nextHint: hold, and press
@@ -54410,9 +54412,6 @@ MonoBehaviour:
   canvasRoot: {fileID: 622588169}
   showStep: 0.6
   rowPos: {x: 0, y: -420}
-  doubleChance: 0.3
-  doubleWindow: 0.6
-  doubleShowGap: 0.36
 --- !u!4 &1988966814
 Transform:
   m_ObjectHideFlags: 0
