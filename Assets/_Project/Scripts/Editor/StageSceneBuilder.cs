@@ -273,6 +273,10 @@ namespace Puppet.PrototypeEditor
             director.sun = sun;
             director.cam = cam;
             routine.director = director;
+
+            // The main theme, under the whole show.
+            new GameObject("Theme Music").AddComponent<ThemeMusic>().theme =
+                AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Game/Art/Puppet Game Theme.mp3");
             routine.view = view;
 
             // Day title cards (Deniz's signs), full screen on black at the start of each day.
