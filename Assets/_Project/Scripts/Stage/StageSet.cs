@@ -116,6 +116,48 @@ namespace Puppet.Apartment
         protected static readonly Color ForeLeaf = new(0.07f, 0.1f, 0.07f);
         const float BottomShift = -0.2f, TopShift = 0f;
 
+        /// <summary>
+        /// The drawn close-up silhouettes (theatre seats, footlights, a fern below; fly ropes above)
+        /// in place of the box shapes. Works on a set that is already in the scene: the old shapes are
+        /// switched off (kept), the silhouettes go in a "Silhouettes" child, re-running replaces them.
+        /// </summary>
+        public void ApplySilhouettes(Sprite seats, Sprite lamp, Sprite plant, Sprite ropes)
+        {
+            Transform f = transform.Find("Foreground (close-up)");
+            if (f == null) f = ForegroundRoot(transform);
+            var old = f.Find("Silhouettes");
+            if (old != null) DestroyImmediate(old.gameObject);
+            foreach (Transform c in f) c.gameObject.SetActive(false);
+            var s = new GameObject("Silhouettes").transform;
+            s.SetParent(f, false);
+
+            // Content boxes of the drawings (px, top-left origin) and the world rows they span.
+            // Frame at z = ForeZ: bottom edge y ≈ 1.33, top edge y ≈ 4.0 (see above).
+            int i = 0;
+            for (float x = minX - 1f; x <= maxX + 2f; x += 5.5f, i++)
+            {
+                switch (i % 4)
+                {
+                    case 0: Sil(s, "Seats", seats, x, new Rect(67, 118, 1402, 815), 0.9f, 1.85f); break;
+                    case 1: Sil(s, "Footlights", lamp, x, new Rect(8, 844, 1520, 180), 1.15f, 1.55f); break;
+                    case 2: Sil(s, "Fern", plant, x, new Rect(7, 11, 625, 1004), 0.9f, 2.05f); break;
+                    case 3: Sil(s, "Footlights", lamp, x, new Rect(8, 844, 1520, 180), 1.15f, 1.55f); break;
+                }
+                if (i % 2 == 1) Sil(s, "FlyRopes", ropes, x + 1.5f, new Rect(86, 0, 1450, 980), 3.7f, 5.0f);
+            }
+        }
+
+        static void Sil(Transform parent, string name, Sprite sp, float centreX, Rect content, float bottomY, float topY)
+        {
+            if (sp == null) return;
+            float wpp = (topY - bottomY) / content.height; // world units per drawing pixel
+            float cx = content.x + content.width * 0.5f, cy = content.y + content.height * 0.5f;
+            var pos = new Vector3(centreX + (sp.rect.width * 0.5f - cx) * wpp,
+                                  bottomY + content.height * 0.5f * wpp + (cy - sp.rect.height * 0.5f) * wpp, ForeZ);
+            var sr = InkArt.Add(name, parent, sp, pos, 40); // over everything: it's right in front of the camera
+            sr.transform.localScale = Vector3.one * (wpp * sp.pixelsPerUnit);
+        }
+
         protected static Transform ForegroundRoot(Transform r)
         {
             var f = new GameObject("Foreground (close-up)").transform;

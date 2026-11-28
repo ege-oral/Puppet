@@ -427,6 +427,7 @@ namespace Puppet.PrototypeEditor
                     if (cup != null) cup.localPosition = new Vector3(0.6f, 1.74f, 1.5f); // on the painted worktop
                 }
 
+            StageArtPatch.Apply(); // the latest drawings (silhouettes, empty chair)
             EditorSceneManager.SaveScene(scene, ScenePath);
 
             // The stage goes first in the build.
