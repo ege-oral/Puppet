@@ -23479,7 +23479,7 @@ Sprite:
       height: 7
     textureRectOffset: {x: 0, y: 0}
     atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
+    settingsRaw: 3136
     uvTransform: {x: 100, y: 4.5, z: 100, w: 3.5}
     downscaleMultiplier: 1
   m_AtlasRD:
@@ -28711,6 +28711,13 @@ MonoBehaviour:
   strainBelowAccuracy: 0.25
   graceBeats: 4
   widgetPos: {x: -700, y: 120}
+  accordionArt: {fileID: 21300000, guid: 47db6cc1b8bf49789be64a046e0794c7, type: 3}
+  bellowsFrom: 0.38
+  bellowsTo: 0.815
+  artHeight: 230
+  artOpen: 1.35
+  artClosed: 0.45
+  artBadTint: {r: 1, g: 0.55, b: 0.5, a: 1}
 --- !u!4 &1139502104
 Transform:
   m_ObjectHideFlags: 0
@@ -31386,6 +31393,8 @@ MonoBehaviour:
   desktopBackground: {fileID: 21300000, guid: 18d8a3b2c3db4f71889d3c50fb2953d6, type: 3}
   hand: {fileID: 1570703824}
   cursorSensitivity: 1
+  minSeconds: 30
+  maze: 1
 --- !u!4 &1244889891
 Transform:
   m_ObjectHideFlags: 0
@@ -43002,7 +43011,7 @@ Sprite:
       height: 123.84776
     textureRectOffset: {x: 2.0761204, y: 2.0761204}
     atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
+    settingsRaw: 3136
     uvTransform: {x: 100, y: 64, z: 100, w: 64}
     downscaleMultiplier: 1
   m_AtlasRD:

@@ -88,6 +88,7 @@ namespace Puppet.Apartment
         Coroutine performing;
         Vector3 accordionBase;
         Transform accordionSeen;
+        float accordionSqueeze = 1f;
         bool upWasDown, escWasDown, shownByMe;
         HoldMusic music;
         Text coinText;
@@ -153,11 +154,12 @@ namespace Puppet.Apartment
             var acc = routine != null ? routine.HeldAccordion : null;
             if (acc != null)
             {
-                if (acc != accordionSeen) { accordionSeen = acc; accordionBase = acc.localScale; }
-                float sx = Playing ? Mathf.Lerp(1.15f, 0.7f, bellows.Position) : 1f;
-                float cur = acc.localScale.x / Mathf.Max(0.0001f, accordionBase.x);
-                cur = Mathf.Lerp(cur, sx, 1f - Mathf.Exp(-12f * Time.deltaTime));
-                acc.localScale = new Vector3(accordionBase.x * cur, accordionBase.y, accordionBase.z);
+                var drawn = acc.GetComponent<HeldAccordion>();
+                float sx = Playing ? Mathf.Lerp(1.35f, 0.45f, bellows.Position) : 1f; // same range as the gauge
+                if (acc != accordionSeen) { accordionSeen = acc; accordionBase = acc.localScale; accordionSqueeze = 1f; }
+                accordionSqueeze = Mathf.Lerp(accordionSqueeze, sx, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                if (drawn != null) drawn.SetSqueeze(accordionSqueeze); // only the bellows move
+                else acc.localScale = new Vector3(accordionBase.x * accordionSqueeze, accordionBase.y, accordionBase.z);
             }
 
             // Coin counter: bumps when coins land, only shown when there's something to show.

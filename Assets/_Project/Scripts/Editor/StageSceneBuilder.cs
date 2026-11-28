@@ -293,6 +293,7 @@ namespace Puppet.PrototypeEditor
             var bellows = bellowsGo.AddComponent<Bellows>();
             bellows.clock = clock;
             bellows.canvasRoot = (RectTransform)canvas.transform;
+            bellows.accordionArt = LoadSprite(PropsDir + "Prop_Accordion.png"); // the drawn gauge
             bellowsGo.SetActive(true);
 
             var perform = new GameObject("Street Performance").AddComponent<StreetPerformance>();

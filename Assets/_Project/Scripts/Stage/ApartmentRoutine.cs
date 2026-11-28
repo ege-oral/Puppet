@@ -171,7 +171,7 @@ namespace Puppet.Apartment
             Night = true;
             set.night = true;
             foreach (var s in stations) if (s.kind == StationKind.Accordion) s.ReturnProp();
-            heldAccordion = null; // he puts the accordion back on its chair
+            PutAccordionDown(); // he puts the accordion back on its chair
             bedStation?.ResetForNewDay();
             set.exitOpen = false;
             edmund.SetFace(startFace);
@@ -209,7 +209,7 @@ namespace Puppet.Apartment
         void StartNewDay(int day)
         {
             foreach (var s in stations) s.ResetForNewDay();
-            heldAccordion = null; // back on its chair
+            PutAccordionDown(); // back on its chair
             set.ShowBlanket(0f); // out of bed
             set.SetDay(day);
             set.exitOpen = false;
@@ -474,7 +474,15 @@ namespace Puppet.Apartment
             {
                 heldAccordion = s.Prop;
                 heldAccordion.SetParent(null, true);
+                var drawn = heldAccordion.GetComponent<HeldAccordion>() ?? heldAccordion.gameObject.AddComponent<HeldAccordion>();
+                drawn.Carry(); // in front of him, bellows that squeeze
             }
+        }
+
+        void PutAccordionDown()
+        {
+            if (heldAccordion != null) heldAccordion.GetComponent<HeldAccordion>()?.PutDown();
+            heldAccordion = null;
         }
 
         void ApplyKeyboard()

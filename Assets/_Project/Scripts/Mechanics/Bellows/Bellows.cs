@@ -75,6 +75,22 @@ namespace Puppet.Prototype
 
         const float OpenWidth = 300f, ClosedWidth = 90f, Height = 150f, EndWidth = 56f;
 
+        [Header("Drawn accordion (Ege's Prop_Accordion)")]
+        [Tooltip("Empty = the box-drawn gauge. The drawing is cut in three: left end, bellows, right end.")]
+        public Sprite accordionArt;
+        [Tooltip("Where the bellows start / end in the drawing (0..1 of its width).")]
+        [Range(0f, 1f)] public float bellowsFrom = 0.38f, bellowsTo = 0.815f;
+        [Tooltip("Height of the drawn gauge (canvas px).")]
+        public float artHeight = 230f;
+        [Tooltip("Bellows width open / squeezed shut, as a share of their drawn width.")]
+        public float artOpen = 1.35f, artClosed = 0.45f;
+        [Tooltip("Tint of the bellows when the timing is off / when they strain.")]
+        public Color artBadTint = new(1f, 0.55f, 0.5f);
+
+        // Sizes in use (box gauge or drawn gauge).
+        float openW = OpenWidth, closedW = ClosedWidth, h = Height, endLW = EndWidth, endRW = EndWidth;
+        bool drawn;
+
         void Awake()
         {
             Build();
@@ -163,15 +179,18 @@ namespace Puppet.Prototype
             else if (wheeze.volume <= 0f && wheeze.isPlaying) wheeze.Stop();
 
             // Draw: the real bellows (filled) over the ghost outline (where it should be).
-            float w = Mathf.Lerp(OpenWidth, ClosedWidth, Position);
-            float gw = Mathf.Lerp(OpenWidth, ClosedWidth, Target);
-            bellowsBody.sizeDelta = new Vector2(w, Height);
-            ghost.sizeDelta = new Vector2(gw + 16f, Height + 16f);
-            leftEnd.anchoredPosition = new Vector2(-w * 0.5f - EndWidth * 0.5f, 0f);
-            rightEnd.anchoredPosition = new Vector2(w * 0.5f + EndWidth * 0.5f, 0f);
-            for (int i = 0; i < pleats.Length; i++)
-                pleats[i].anchoredPosition = new Vector2(Mathf.Lerp(-w * 0.5f, w * 0.5f, (i + 1f) / (pleats.Length + 1f)), 0f);
-            bodyImg.color = Color.Lerp(Color.Lerp(Bad, Good, Accuracy), Bad, Strain);
+            float w = Mathf.Lerp(openW, closedW, Position);
+            float gw = Mathf.Lerp(openW, closedW, Target);
+            bellowsBody.sizeDelta = new Vector2(w, h);
+            ghost.sizeDelta = new Vector2(gw + 16f, h + 16f);
+            leftEnd.anchoredPosition = new Vector2(-w * 0.5f - endLW * 0.5f, 0f);
+            rightEnd.anchoredPosition = new Vector2(w * 0.5f + endRW * 0.5f, 0f);
+            if (!drawn)
+                for (int i = 0; i < pleats.Length; i++)
+                    pleats[i].anchoredPosition = new Vector2(Mathf.Lerp(-w * 0.5f, w * 0.5f, (i + 1f) / (pleats.Length + 1f)), 0f);
+            bodyImg.color = drawn
+                ? Color.Lerp(Color.Lerp(artBadTint, Color.white, Accuracy), artBadTint, Strain) // the drawing, reddened when off
+                : Color.Lerp(Color.Lerp(Bad, Good, Accuracy), Bad, Strain);
             keyImg.color = held ? KeyRed : Cream;
             root.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, show);
             // Choked: the bellows strain and tremble.
@@ -223,6 +242,14 @@ namespace Puppet.Prototype
             ghostImg.sprite = RoundedFrame();
             ghostImg.type = Image.Type.Sliced;
 
+            if (accordionArt != null)
+            {
+                BuildDrawn();
+                BuildSpaceKey();
+                root.gameObject.SetActive(false);
+                return;
+            }
+
             var bodyOutline = Rect("BodyOutline", root, Ink, Vector2.zero);
             bellowsBody = Rect("Body", bodyOutline, Good, Vector2.zero);
             bodyImg = bellowsBody.GetComponent<Image>();
@@ -246,9 +273,43 @@ namespace Puppet.Prototype
                 }
             }
 
+            BuildSpaceKey();
+            root.gameObject.SetActive(false);
+        }
+
+        // The drawing cut in three: the ends keep their drawn size, the bellows in between stretch.
+        void BuildDrawn()
+        {
+            drawn = true;
+            var tex = accordionArt.texture;
+            var full = accordionArt.textureRect;
+            float scale = artHeight / full.height;
+            float x0 = full.x + full.width * bellowsFrom, x1 = full.x + full.width * bellowsTo;
+            Sprite Slice(float a, float b) => Sprite.Create(tex, new Rect(a, full.y, b - a, full.height), new Vector2(0.5f, 0.5f), 100f);
+
+            h = artHeight;
+            endLW = (x0 - full.x) * scale;
+            endRW = (full.xMax - x1) * scale;
+            float bellowsW = (x1 - x0) * scale;
+            openW = bellowsW * artOpen;
+            closedW = bellowsW * artClosed;
+
+            var body = Rect("Bellows", root, Color.white, new Vector2(bellowsW, h));
+            body.GetComponent<Image>().sprite = Slice(x0, x1);
+            bellowsBody = body;
+            bodyImg = body.GetComponent<Image>();
+            leftEnd = Rect("EndL", root, Color.white, new Vector2(endLW, h));
+            leftEnd.GetComponent<Image>().sprite = Slice(full.x, x0);
+            rightEnd = Rect("EndR", root, Color.white, new Vector2(endRW, h));
+            rightEnd.GetComponent<Image>().sprite = Slice(x1, full.xMax);
+            ghost.SetAsFirstSibling(); // the cream outline of where they should be, behind everything
+        }
+
+        void BuildSpaceKey()
+        {
             // The space bar (a wide key cap) under it: red while held.
             var keyOutline = Rect("SpaceKey", root, Ink, new Vector2(330f, 70f));
-            keyOutline.anchoredPosition = new Vector2(0f, -Height * 0.5f - 80f);
+            keyOutline.anchoredPosition = new Vector2(0f, -h * 0.5f - 80f);
             keyImg = Rect("Cap", keyOutline, Cream, new Vector2(318f, 58f)).GetComponent<Image>();
             var label = new GameObject("Label", typeof(RectTransform)).AddComponent<Text>();
             label.rectTransform.SetParent(keyOutline, false);
@@ -258,7 +319,6 @@ namespace Puppet.Prototype
             label.color = Ink;
             label.alignment = TextAnchor.MiddleCenter;
             label.text = "space";
-            root.gameObject.SetActive(false);
         }
 
         static RectTransform Rect(string name, Transform parent, Color c, Vector2 size)
