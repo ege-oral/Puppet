@@ -1,0 +1,268 @@
+using System.Collections;
+using Puppet.Prototype;
+using UnityEngine;
+
+namespace Puppet.Apartment
+{
+    /// <summary>
+    /// The finale. After the gold cut, the hand comes back: it grabs Edmund, carries him up into
+    /// the dark and drops him on a bare puppet-theatre stage.
+    ///  Phase 1 (here): run right while shadow fists rain from above. A dark disc on the floor
+    ///  warns where a fist will land; go back and forth to dodge. A hit knocks him a few steps back
+    ///  (no death, no restart). Reaching the door ends the phase.
+    ///  Phase 2 (next): the real hand waits behind the door (Tame the Hand).
+    /// </summary>
+    public class FinaleBoss : MonoBehaviour
+    {
+        [Header("Scene refs")]
+        public StageWalker walker;
+        public PuppetRig edmund;
+        public PuppeteerHand hand;
+        public StageCamera stageCam;
+        public StageDirector director;
+        public FinaleSet finale;
+
+        [Header("The grab")]
+        public float grabLift = 10f;
+        public float handScale = 2.2f;
+
+        [Header("Phase 1: shadow fists")]
+        [Tooltip("Seconds between fists at the start / near the door.")]
+        public float fistEveryStart = 1.4f, fistEveryEnd = 0.6f;
+        [Tooltip("Warning time: the shadow on the floor grows, then the fist lands.")]
+        public float telegraph = 0.85f;
+        public float hitRadius = 0.8f;
+        [Tooltip("How far a hit knocks him back (to the left).")]
+        public float knockback = 1.6f;
+        [Tooltip("The falling fists: the hand drawing, tinted to a shadow that still reads on the dark stage.")]
+        public Color fistTint = new(0.24f, 0.17f, 0.27f);
+        public float invulnerable = 1.0f;
+
+        public enum Phase { None, Grab, Run, AtDoor }
+        public Phase Current { get; private set; }
+        public int Hits { get; private set; }
+        public event System.Action Phase1Done;
+
+        float spawnT, invulnT;
+        Light spot;
+        bool knocked;
+        AudioSource sfx;
+        AudioClip thud, whoosh, ouch;
+
+        void Start()
+        {
+            sfx = gameObject.AddComponent<AudioSource>();
+            thud = ProceduralAudio.Blip(70f, 0.6f, 0.25f);
+            whoosh = ProceduralAudio.Blip(260f, 0.3f, 0.2f);
+            ouch = ProceduralAudio.Blip(180f, 0.4f, 0.15f);
+        }
+
+        /// <summary>The hand grabs Edmund and drops him on the bare stage; Phase 1 begins.</summary>
+        public void Begin()
+        {
+            if (Current != Phase.None) return;
+            StartCoroutine(Grab());
+        }
+
+        IEnumerator Grab()
+        {
+            Current = Phase.Grab;
+            walker.inputEnabled = false;
+            float x = walker.transform.position.x;
+            walker.holdAtX = x;
+            yield return new WaitForSeconds(0.6f);
+
+            // The hand comes back down, bigger and angrier, and closes on him.
+            var big = BigHand();
+            var t = big.transform;
+            float headY = 2.1f;
+            sfx.PlayOneShot(whoosh);
+            yield return StringSnip.Animate(0.55f, u => t.position = new Vector3(x, Mathf.Lerp(12f, headY, u * u), -0.1f));
+            ScreenShake.Add(0.4f);
+            edmund.SetFace("Surprised");
+            yield return new WaitForSeconds(0.25f);
+
+            // Up into the dark with him.
+            yield return StringSnip.Animate(0.9f, u =>
+            {
+                float y = grabLift * u * u * u;
+                Lift(y);
+                t.position = new Vector3(x, headY + y, -0.1f);
+            });
+            yield return new WaitForSeconds(0.3f);
+
+            // Out of sight: the bare stage.
+            float newX = finale.LandingX;
+            walker.holdAtX = null;
+            walker.Teleport(newX);
+            walker.holdAtX = newX;
+            director.Place(finale);
+            stageCam.SwitchSet(finale, new Vector3(newX - x, 0f, 0f));
+            x = newX;
+            yield return null;
+
+            // Dropped on stage, then the hand lets go and rises out of frame.
+            yield return StringSnip.Animate(1.1f, u =>
+            {
+                float y = grabLift * (1f - (1f - Mathf.Pow(1f - u, 3f)));
+                Lift(y);
+                t.position = new Vector3(x, headY + y, -0.1f);
+            });
+            Lift(0f);
+            ScreenShake.Add(0.3f);
+            edmund.SetFace("Dizzy");
+            yield return StringSnip.Animate(0.6f, u => t.position = new Vector3(x, headY + u * u * 12f, -0.1f));
+            Destroy(big.gameObject);
+
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            Current = Phase.Run;
+            spawnT = 1.0f; // a breath before the first fist
+            Hits = 0;
+        }
+
+        void Lift(float y)
+        {
+            var p = walker.transform.position;
+            p.y = y;
+            walker.transform.position = p;
+            stageCam.liftY = y;
+        }
+
+        SpriteRenderer BigHand()
+        {
+            var sr = new GameObject("The Hand (grab)").AddComponent<SpriteRenderer>();
+            sr.sprite = hand != null ? hand.HandSprite : null;
+            sr.color = hand != null ? Color.Lerp(Color.white, hand.angrySkin, 1f) : Color.white;
+            sr.sortingOrder = 30;
+            sr.transform.localScale = Vector3.one * handScale;
+            return sr;
+        }
+
+        void LateUpdate()
+        {
+            // A follow spot from the front of house while he's on the bare stage.
+            bool onStage = walker.set == finale;
+            if (onStage && spot == null)
+            {
+                spot = new GameObject("Follow Spot").AddComponent<Light>();
+                spot.type = LightType.Spot;
+                spot.color = new Color(1f, 0.88f, 0.7f);
+                spot.intensity = 60f;
+                spot.range = 30f;
+                spot.spotAngle = 32f;
+                spot.innerSpotAngle = 18f;
+                spot.shadows = LightShadows.Soft;
+            }
+            if (spot != null)
+            {
+                spot.enabled = onStage;
+                var p = walker.transform.position;
+                var target = new Vector3(p.x, 1.2f, 0.5f);
+                spot.transform.position = Vector3.Lerp(spot.transform.position == Vector3.zero ? target : spot.transform.position,
+                    new Vector3(p.x - 1.5f, 7f, -9f), 1f - Mathf.Exp(-6f * Time.deltaTime));
+                spot.transform.rotation = Quaternion.LookRotation(target - spot.transform.position);
+            }
+        }
+
+        void Update()
+        {
+            if (Current != Phase.Run) return;
+            float x = walker.transform.position.x;
+            invulnT -= Time.deltaTime;
+
+            // Reached the door: the fists stop. (Phase 2 takes it from here.)
+            if (x >= finale.EndDoor.position.x - 1.0f)
+            {
+                Current = Phase.AtDoor;
+                edmund.SetFace("Happy");
+                Phase1Done?.Invoke();
+                return;
+            }
+
+            float progress = Mathf.InverseLerp(finale.LandingX, finale.EndDoor.position.x, x);
+            spawnT -= Time.deltaTime;
+            if (spawnT <= 0f)
+            {
+                spawnT = Mathf.Lerp(fistEveryStart, fistEveryEnd, progress) * Random.Range(0.85f, 1.15f);
+                float r = Random.value;
+                if (r < 0.55f) Fist(x + Random.Range(1.2f, 3.6f));        // ahead: stop or step back
+                else if (r < 0.8f) Fist(x + Random.Range(-0.3f, 0.3f));   // on him: move!
+                else { Fist(x + 1.6f); Fist(x + 3.8f); }                  // a pair: find the gap
+            }
+        }
+
+        void Fist(float x)
+        {
+            x = Mathf.Clamp(x, finale.WalkMinX, finale.EndDoor.position.x - 1.6f);
+            StartCoroutine(FistFall(x));
+        }
+
+        IEnumerator FistFall(float x)
+        {
+            // Warning: a shadow disc grows on the floor where it will land.
+            var disc = Prims.GlowBox(null, "Fist Shadow", new Vector3(x, 0.02f, 0f), new Vector3(0.2f, 0.004f, 0.15f), new Color(0.02f, 0.01f, 0.02f), PrimitiveType.Cylinder);
+            var fist = new GameObject("Shadow Fist").AddComponent<SpriteRenderer>();
+            fist.sprite = hand != null ? hand.HandSprite : null;
+            fist.color = new Color(fistTint.r, fistTint.g, fistTint.b, 0f);
+            fist.sortingOrder = 25;
+            fist.transform.localScale = Vector3.one * 1.6f;
+            float fall = 0.2f;
+            for (float t = 0f; t < telegraph; t += Time.deltaTime)
+            {
+                float k = t / telegraph;
+                disc.localScale = new Vector3(Mathf.Lerp(0.2f, 1.7f, k), 0.004f, Mathf.Lerp(0.15f, 1.1f, k));
+                // The fist sinks into view above its target (you see it coming), then slams down.
+                float f = Mathf.Clamp01((t - (telegraph - fall)) / fall);
+                float hover = Mathf.Lerp(9f, 4.3f, 1f - Mathf.Pow(1f - Mathf.Clamp01(t / (telegraph - fall)), 3f));
+                fist.transform.position = new Vector3(x, Mathf.Lerp(hover, 0.9f, f * f), -0.3f);
+                fist.color = new Color(fistTint.r, fistTint.g, fistTint.b, Mathf.Clamp01(k * 2f) * 0.95f);
+                yield return null;
+            }
+            fist.transform.position = new Vector3(x, 0.9f, -0.3f);
+
+            // Impact.
+            ScreenShake.Add(0.3f);
+            sfx.pitch = Random.Range(0.85f, 1.05f);
+            sfx.PlayOneShot(thud);
+            if (Current == Phase.Run && invulnT <= 0f && !knocked && Mathf.Abs(walker.transform.position.x - x) < hitRadius)
+                StartCoroutine(Knocked());
+
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.35f)
+            {
+                var c = fist.color; c.a = 0.95f * (1f - t); fist.color = c;
+                disc.localScale *= 0.96f;
+                yield return null;
+            }
+            Destroy(fist.gameObject);
+            Destroy(disc.gameObject);
+        }
+
+        IEnumerator Knocked()
+        {
+            knocked = true;
+            Hits++;
+            invulnT = invulnerable;
+            sfx.pitch = 1f;
+            sfx.PlayOneShot(ouch);
+            ScreenShake.Add(0.4f);
+            edmund.SetFace("Dizzy");
+            walker.inputEnabled = false;
+            float x = walker.transform.position.x;
+            walker.holdAtX = Mathf.Max(finale.WalkMinX, x - knockback);
+            // A little bounce as he's thrown back.
+            float y0 = walker.transform.position.y;
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.4f)
+            {
+                var p = walker.transform.position;
+                p.y = y0 + Mathf.Sin(t * Mathf.PI) * 0.5f;
+                walker.transform.position = p;
+                yield return null;
+            }
+            var q = walker.transform.position; q.y = y0; walker.transform.position = q;
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            knocked = false;
+        }
+    }
+}

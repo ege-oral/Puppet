@@ -85,6 +85,18 @@ namespace Puppet.PrototypeEditor
             street.sunIntensity = 0.7f;
             office.exitTo = street;
 
+            // The finale: a bare puppet-theatre stage (the hand drops him here after the gold cut).
+            var finaleSet = new GameObject("Set: Finale").AddComponent<FinaleSet>();
+            finaleSet.transform.position = new Vector3(200f, 0f, 0f);
+            finaleSet.minX = -4f;
+            finaleSet.maxX = 52f;
+            finaleSet.landingX = 0f;
+            finaleSet.exitOpen = false;
+            finaleSet.background = new Color(0.01f, 0.01f, 0.02f);
+            finaleSet.ambient = new Color(0.22f, 0.18f, 0.2f);
+            finaleSet.sunColor = new Color(1f, 0.85f, 0.65f);
+            finaleSet.sunIntensity = 0.45f;
+
             // Edmund.
             var puppet = new GameObject("Puppet (Edmund)");
             puppet.transform.position = new Vector3(set.landingX, 0f, 0f);
@@ -328,6 +340,16 @@ namespace Puppet.PrototypeEditor
             interference.routine = routine;
             interference.director = director;
             interference.canvasRoot = (RectTransform)canvas.transform;
+
+            // The finale: the grab, Phase 1 (shadow fists), Phase 2 next.
+            var finale = new GameObject("Finale").AddComponent<FinaleBoss>();
+            finale.walker = walker;
+            finale.edmund = rig;
+            finale.hand = hand;
+            finale.stageCam = stageCam;
+            finale.director = director;
+            finale.finale = finaleSet;
+            contest.finale = finale;
             cursorGame.hand = hand;
 
             // Bake the sets, their props and the NPC puppets into the scene: visible and editable in

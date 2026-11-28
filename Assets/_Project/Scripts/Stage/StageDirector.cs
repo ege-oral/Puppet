@@ -60,6 +60,16 @@ namespace Puppet.Apartment
             if (atExit && pushing) StartCoroutine(Change(current.exitTo, current.exitScene));
         }
 
+        /// <summary>Swap to a set instantly (someone else animates the move, e.g. the finale grab).
+        /// The caller moves Edmund and the camera.</summary>
+        public void Place(StageSet to)
+        {
+            walker.set = to;
+            current = to;
+            to.ApplyLighting(sun, cam);
+            Arrived?.Invoke(to);
+        }
+
         /// <summary>Carry Edmund to <paramref name="to"/> (or, if null, lift him and load <paramref name="scene"/>).</summary>
         public void GoTo(StageSet to) { if (!Busy) StartCoroutine(Change(to, null)); }
 

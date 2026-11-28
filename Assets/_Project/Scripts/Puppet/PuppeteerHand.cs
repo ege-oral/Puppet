@@ -75,6 +75,9 @@ namespace Puppet.Prototype
         /// <summary>A jab downward (the finger pokes).</summary>
         public void Poke() => jerk = -1f;
 
+        /// <summary>The hand itself (for the big hand of the finale).</summary>
+        public Sprite HandSprite => hand != null ? hand.sprite : null;
+
         /// <summary>The hand's silhouette (for the shadow that sweeps over the screen).</summary>
         public Sprite ShadowSprite => shadow != null ? shadow.sprite : hand != null ? hand.sprite : null;
 

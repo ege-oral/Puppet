@@ -27,6 +27,8 @@ namespace Puppet.Apartment
         public StreetPerformance performance;
         public StreetShop shop;
         public RectTransform canvasRoot;
+        [Tooltip("After the gold cut, the hand grabs him into the finale.")]
+        public FinaleBoss finale;
 
         [Header("Poster (Day 2+)")]
         public int posterFromDay = 2;
@@ -191,6 +193,12 @@ namespace Puppet.Apartment
             walker.holdAtX = null;
             walker.inputEnabled = true;
             Busy = false;
+            // Free... for a moment. Then the hand comes back for him.
+            if (finale != null)
+            {
+                yield return new WaitForSeconds(1.2f);
+                finale.Begin();
+            }
         }
 
         IEnumerator Coin(Vector3 from, Vector3 to)
