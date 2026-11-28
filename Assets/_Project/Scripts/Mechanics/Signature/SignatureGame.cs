@@ -36,6 +36,7 @@ namespace Puppet.Prototype
         Key[] path = Array.Empty<Key>();
         bool showGuide;
         int next;            // index of the key to press next (0 = not started)
+        int blots, hintAfterBlots;
         float blotTime = -1f, show, doneTime = -1f, pulse;
 
         RectTransform kbOverlay, guideRoot, inkRoot, paper, paperInk, ring, nib, blot, paperBlot;
@@ -55,11 +56,14 @@ namespace Puppet.Prototype
             BuildPaper();
         }
 
-        /// <summary>Start one signature. showGuide = the whole route is dotted on the keys.</summary>
-        public void Begin(Key[] route, bool guide)
+        /// <summary>Start one signature. guide = the whole route is dotted on the keys.
+        /// hintAfter = without the guide, this many blots bring the route back as a hint (0 = never).</summary>
+        public void Begin(Key[] route, bool guide, int hintAfter = 0)
         {
             path = route;
             showGuide = guide;
+            hintAfterBlots = hintAfter;
+            blots = 0;
             Running = true;
             doneTime = -1f;
             heldLast.Clear();
@@ -162,6 +166,12 @@ namespace Puppet.Prototype
             blot.gameObject.SetActive(true);
             paperBlot.anchoredPosition = ToPaper(at);
             paperBlot.gameObject.SetActive(true);
+            blots++;
+            if (!showGuide && hintAfterBlots > 0 && blots >= hintAfterBlots)
+            {
+                showGuide = true; // stuck: the route fades back in
+                BuildGuide();
+            }
             Blotted?.Invoke();
         }
 

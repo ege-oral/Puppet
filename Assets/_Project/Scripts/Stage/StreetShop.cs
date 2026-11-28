@@ -38,14 +38,12 @@ namespace Puppet.Apartment
         SpriteRenderer doorGlow;
         bool upWasDown, shownByMe;
         AudioSource sfx;
-        AudioClip clink, snip, snap;
+        AudioClip clink;
 
         void Start()
         {
             sfx = gameObject.AddComponent<AudioSource>();
             clink = ProceduralAudio.Blip(1320f, 0.25f, 0.08f);
-            snip = ProceduralAudio.Blip(2600f, 0.35f, 0.04f);
-            snap = ProceduralAudio.Pop(1f);
             doorGlow = street.ShopDoor.Find("Glow")?.GetComponent<SpriteRenderer>();
             mortimer = BuildMortimer();
         }
@@ -110,7 +108,7 @@ namespace Puppet.Apartment
             // Mortimer fetches the bronze scissors from his window...
             var s = street.WindowScissors[0];
             s.SetParent(null, true);
-            Vector3 win = s.position, scale0 = s.localScale;
+            Vector3 win = s.position;
             Vector3 hands = mortimer.position + new Vector3(0.35f, 1.0f, -0.3f);
             yield return Animate(0.45f, t =>
             {
@@ -120,55 +118,14 @@ namespace Puppet.Apartment
             });
             yield return new WaitForSeconds(0.2f);
 
-            // ...and they fly up to the bronze string.
-            Vector3 from = s.position;
-            yield return Animate(0.6f, t =>
-            {
-                var to = edmund.StoryStringPoint(0, CutT) + new Vector3(0f, 0f, -0.3f);
-                var p = Vector3.Lerp(from, to, Ease(t));
-                p.y += Mathf.Sin(t * Mathf.PI) * 0.8f;
-                s.position = p;
-                s.localScale = Vector3.Lerp(scale0, scale0 * 1.6f, t);
-                s.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, 90f, Ease(t))); // blades sideways, across the string
-            });
-            edmund.SetFace("Surprised");
-
-            // Snip, snip... SNAP.
-            for (int i = 0; i < 2; i++)
-            {
-                yield return Animate(0.12f, t => Blades(s, Mathf.Lerp(14f, 32f, t)));
-                yield return Animate(0.08f, t => Blades(s, Mathf.Lerp(32f, 4f, t)));
-                sfx.PlayOneShot(snip);
-            }
-            Vector3 cut = edmund.StoryStringPoint(0, CutT);
-            GameEvents.RaiseStringCut(0);
-            sfx.PlayOneShot(snap);
-            ScreenShake.Add(0.6f);
-            StartCoroutine(FallingString(cut));
+            // ...and they fly up to the bronze string: snip.
+            yield return StringSnip.Run(this, s, edmund, 0, CutT, sfx, new Color(0.8f, 0.5f, 0.25f));
             BronzeBought = true;
-            yield return new WaitForSeconds(0.5f);
-            edmund.SetFace("Amazed");
-
-            // The scissors tuck away (into his pocket), Mortimer goes back inside.
-            Vector3 s0 = s.position, sc = s.localScale;
-            yield return Animate(0.4f, t =>
-            {
-                s.position = Vector3.Lerp(s0, edmund.transform.position + Vector3.up * 0.7f, Ease(t));
-                s.localScale = Vector3.Lerp(sc, Vector3.zero, Ease(t));
-            });
-            s.gameObject.SetActive(false);
             StartCoroutine(Animate(0.3f, t => mortimer.localScale = new Vector3(1f, 1f - Ease(t), 1f)));
 
             walker.holdAtX = null;
             walker.inputEnabled = true;
             Buying = false;
-        }
-
-        static void Blades(Transform s, float angle)
-        {
-            int i = 0;
-            foreach (Transform c in s)
-                if (c.name == "Blade") c.localRotation = Quaternion.Euler(0f, 0f, i++ == 0 ? angle : -angle);
         }
 
         IEnumerator Coin(Vector3 from, Vector3 to)
@@ -184,23 +141,6 @@ namespace Puppet.Apartment
             Destroy(c.gameObject);
             sfx.pitch = Random.Range(0.95f, 1.1f);
             sfx.PlayOneShot(clink);
-        }
-
-        // The cut end of the string drops away and fades.
-        IEnumerator FallingString(Vector3 at)
-        {
-            var bit = Prims.Box(null, "CutString", at, new Vector3(0.03f, 0.9f, 0.03f), new Color(0.8f, 0.5f, 0.25f));
-            float spin = Random.Range(-200f, 200f);
-            Vector3 v = new(Random.Range(-0.5f, 0.5f), 0.6f, 0f);
-            for (float t = 0f; t < 1.2f; t += Time.deltaTime)
-            {
-                v.y -= 6f * Time.deltaTime;
-                bit.position += v * Time.deltaTime;
-                bit.Rotate(0f, 0f, spin * Time.deltaTime);
-                bit.localScale = new Vector3(0.03f, 0.9f, 0.03f) * (1f - t / 1.2f);
-                yield return null;
-            }
-            Destroy(bit.gameObject);
         }
 
         // Placeholder Mortimer: a stooped grey box puppet in his doorway, strings going up out of frame.
