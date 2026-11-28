@@ -44,6 +44,32 @@ namespace Puppet.Apartment
 
         public string startFace = "Sleepy";
 
+        [System.Serializable]
+        public class DayDifficulty
+        {
+            public int day = 2;
+            [Tooltip("Extra keys to hold, on top of the task's own (capped at Max Held Keys).")]
+            public int extraKeys = 1;
+            [Tooltip("Extra DON'T keys mixed into the sequence.")]
+            public int extraDonts = 1;
+            [Tooltip("Beats per letter are multiplied by this (lower = less time before a pop).")]
+            [Range(0.3f, 1f)] public float beatsScale = 0.85f;
+            [Tooltip("Never less time per letter than this.")]
+            public float minBeats = 1.8f;
+            [Tooltip("Fixed letters (the shower's H C S) become random, spread-out letters.")]
+            public bool randomLetters = true;
+        }
+
+        [Header("Harder mornings (Day 2+): applied on top of each station's own task")]
+        public bool harderMornings = true;
+        [Tooltip("Never more keys held at once than this (keyboard ghosting).")]
+        public int maxHeldKeys = 4;
+        public List<DayDifficulty> dayDifficulty = new()
+        {
+            new DayDifficulty { day = 2, extraKeys = 1, extraDonts = 1, beatsScale = 0.85f, minBeats = 1.8f },
+            new DayDifficulty { day = 3, extraKeys = 2, extraDonts = 2, beatsScale = 0.7f, minBeats = 1.4f },
+        };
+
         [Header("Tutorial (first task of Day 1)")]
         [Tooltip("The first task you start teaches press-and-hold: each letter waits (never pops), letting go steps back.")]
         public bool tutorial = true;
@@ -336,7 +362,42 @@ namespace Puppet.Apartment
                 game.RunTask(lesson);
                 yield break;
             }
-            game.RunTask(s.CurrentTask);
+            game.RunTask(Harden(s.CurrentTask, s));
+        }
+
+        /// <summary>Today's version of a morning task: more keys, more DON'Ts, less time, no waiting letters.</summary>
+        TaskSpec Harden(TaskSpec t, Station s)
+        {
+            int day = director != null ? director.Day : 1;
+            if (!harderMornings || s == bedStation || s.nightOnly) return t;
+            DayDifficulty d = null;
+            foreach (var dd in dayDifficulty) if (dd.day <= day && (d == null || dd.day > d.day)) d = dd;
+            if (d == null) return t;
+
+            int cursed = t.cursedIndices?.Length ?? 0;
+            int baseLength = t.keys != null && t.keys.Length > 0 ? t.keys.Length : t.length;
+            int normal = Mathf.Clamp(baseLength - cursed + d.extraKeys, 1, Mathf.Max(1, maxHeldKeys));
+            cursed += d.extraDonts;
+            cursed = Mathf.Clamp(cursed, 0, normal); // every DON'T sits after a key to hold
+            // Interleave: hold, DON'T, hold, DON'T... then the remaining holds.
+            var cursedIdx = new int[cursed];
+            for (int i = 0; i < cursed; i++) cursedIdx[i] = i * 2 + 1;
+
+            float beats = t.patient ? 3f : t.beatsPerBalloon;
+            return new TaskSpec
+            {
+                name = $"{t.name} (Day {day})",
+                // Fixed letters only survive if they still fit the new length.
+                keys = d.randomLetters || t.keys == null || t.keys.Length != normal + cursed ? System.Array.Empty<string>() : t.keys,
+                length = normal + cursed,
+                cursedIndices = cursedIdx,
+                patient = false, // from Day 2 letters pop: no more waiting
+                beatsPerBalloon = Mathf.Max(d.minBeats, beats * d.beatsScale),
+                waitForRelease = t.waitForRelease,
+                releaseAfter = t.releaseAfter,
+                allAtOnce = t.allAtOnce,
+                wordBeats = t.wordBeats,
+            };
         }
 
         // "Still need: coffee, shower." (list order)
