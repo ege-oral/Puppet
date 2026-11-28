@@ -174,6 +174,9 @@ namespace Puppet.Prototype
             foreach (var v in voices)
             {
                 if (v.owner == null && v.vol <= 0f) continue;
+                // Safety net: a note only rings while its key is still live in the game. Anything that ends
+                // a task without an event (the day ending mid-note, a task replaced) would otherwise hang.
+                if (v.target > 0f && !Live(v.owner)) Fade(v, 0f, releaseSeconds);
                 v.vol = Mathf.MoveTowards(v.vol, v.target, v.rate * dt);
                 v.src.volume = v.vol * externalGain;
                 if (v.vol <= 0f && v.target <= 0f)
@@ -182,6 +185,23 @@ namespace Puppet.Prototype
                     v.owner = null;
                 }
             }
+        }
+
+        /// <summary>Still held (or mid-swap) in the game's current sequence, with something running.</summary>
+        bool Live(Balloon b)
+        {
+            if (b == null || game == null) return false;
+            if (game.CurrentPhase == BalloonGame.Phase.Idle) return false; // nothing running: nothing should sound
+            if (b.state is not (BalloonState.Held or BalloonState.Swapping)) return false;
+            var list = game.Balloons;
+            for (int i = 0; i < list.Count; i++) if (list[i] == b) return true;
+            return false; // left over from a sequence that was replaced
+        }
+
+        /// <summary>Fade every note out now (e.g. a scene or day change).</summary>
+        public void SilenceAll()
+        {
+            foreach (var v in voices) if (v.owner != null || v.vol > 0f) Fade(v, 0f, releaseSeconds);
         }
 
         // ---------- Pitch ----------
