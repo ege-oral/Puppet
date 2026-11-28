@@ -26,6 +26,8 @@ namespace Puppet.Apartment
         public Transform BuskingSpot { get; private set; }
         /// <summary>The scissors in Mortimer's window (bronze, silver, gold), so they can disappear when bought.</summary>
         public Transform[] WindowScissors { get; private set; }
+        /// <summary>The contest poster (goes up on Day 2): the gold scissors are the prize.</summary>
+        public Transform ContestPoster { get; private set; }
         /// <summary>Old Mortimer's shop door (Mortimer leans out of it).</summary>
         public Transform ShopDoor { get; private set; }
 
@@ -90,6 +92,8 @@ namespace Puppet.Apartment
                 Prims.GlowBox(r, "LampHead", new Vector3(x, 3.5f, 1.8f), new Vector3(0.35f, 0.45f, 0.35f), LampGlow);
                 Prims.PointLight(r, new Vector3(x, 3.3f, 1.2f), LampGlow, 6f, 1.6f);
             }
+            BuildPoster(r, 3.5f);
+
             // Upstairs windows, a few lit.
             for (int i = 0; i < 6; i++)
             {
@@ -118,6 +122,34 @@ namespace Puppet.Apartment
             Fore(f, "Bunting", new Vector3(7f, 4.05f, ForeZ), new Vector3(3f, 0.05f, 0.05f), ForeDark);
             for (int i = 0; i < 4; i++)
                 Fore(f, "Flag", new Vector3(5.9f + i * 0.75f, 3.8f, ForeZ), new Vector3(0.3f, 0.35f, 0.04f), ForeDark).localRotation = Quaternion.Euler(0f, 0f, 45f);
+        }
+
+        // GRAND CONTEST poster: the gold prize scissors (a showy pair, not the window ones) + the entry fee.
+        void BuildPoster(Transform r, float x)
+        {
+            var p = new GameObject("ContestPoster").transform;
+            p.SetParent(r, false);
+            p.localPosition = new Vector3(x, 2.6f, 2.43f); // above his head, so he doesn't cover it
+            p.localScale = Vector3.one * 1.15f;
+            ContestPoster = p;
+            var paper = new Color(0.93f, 0.85f, 0.62f);
+            var ink = new Color(0.25f, 0.1f, 0.08f);
+            Prims.Box(p, "Edge", new Vector3(0f, 0f, 0.01f), new Vector3(1.3f, 1.75f, 0.01f), new Color(0.3f, 0.2f, 0.12f));
+            Prims.GlowBox(p, "Paper", Vector3.zero, new Vector3(1.2f, 1.65f, 0.01f), paper);
+            Prims.GlowBox(p, "Band", new Vector3(0f, 0.6f, -0.01f), new Vector3(1.2f, 0.32f, 0.005f), new Color(0.6f, 0.12f, 0.1f));
+            Prims.Label(p, "GRAND", new Vector3(0f, 0.66f, -0.02f), 0.012f, new Color(1f, 0.85f, 0.4f));
+            Prims.Label(p, "CONTEST", new Vector3(0f, 0.55f, -0.02f), 0.011f, new Color(1f, 0.85f, 0.4f));
+            // The prize: big gold scissors with a star burst behind.
+            Prims.GlowBox(p, "Burst", new Vector3(0f, 0.05f, -0.01f), new Vector3(0.75f, 0.75f, 0.005f), new Color(1f, 0.92f, 0.6f), PrimitiveType.Cylinder)
+                .localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var prize = Scissors(p, "Prize", new Vector3(0f, 0.05f, -0.03f), Gold);
+            prize.localScale = Vector3.one * 1.1f;
+            prize.localRotation = Quaternion.Euler(0f, 0f, -25f);
+            Prims.Label(p, "WEDNESDAY", new Vector3(0f, -0.48f, -0.02f), 0.009f, ink);
+            Prims.Box(p, "FeeCoin", new Vector3(-0.22f, -0.66f, -0.02f), new Vector3(0.14f, 0.01f, 0.14f), Gold, PrimitiveType.Cylinder)
+                .localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Prims.Label(p, "25", new Vector3(0.08f, -0.66f, -0.02f), 0.012f, ink);
+            p.gameObject.SetActive(false);
         }
 
         // A pair of scissors made of boxes: two crossed blades and two ring handles.

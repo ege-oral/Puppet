@@ -277,6 +277,16 @@ namespace Puppet.PrototypeEditor
             shop.stageCam = stageCam;
             shop.performance = perform;
 
+            // Day 2+: the contest poster (gold scissors prize, entry fee) and the coin goal.
+            var contest = new GameObject("Street Contest").AddComponent<StreetContest>();
+            contest.walker = walker;
+            contest.edmund = rig;
+            contest.street = street;
+            contest.bubble = bubble;
+            contest.director = director;
+            contest.performance = perform;
+            contest.shop = shop;
+
             // The office: Grimsby's memos (command words) + signing his papers (Signature).
             var sigGo = new GameObject("Signature");
             var signature = sigGo.AddComponent<SignatureGame>();

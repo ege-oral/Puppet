@@ -37,6 +37,16 @@ namespace Puppet.Apartment
             new TaskSpec { name = "Phrase 3", length = 4, beatsPerBalloon = 2.5f, waitForRelease = false },
             new TaskSpec { name = "Phrase 4", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2f, waitForRelease = false },
         };
+        [Tooltip("Day 2+: a harder melody (more keys, more DON'Ts).")]
+        public List<TaskSpec> phrasesDay2 = new()
+        {
+            new TaskSpec { name = "Phrase 2.1", length = 4, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2.2", length = 4, cursedIndices = new[] { 1 }, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2.3", length = 5, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2.4", length = 5, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2f, waitForRelease = false },
+        };
+        [Tooltip("Shown next to the coins once Edmund knows what he's saving for (the contest fee). 0 = none.")]
+        [System.NonSerialized] public int coinGoal;
         [Tooltip("Coins per phrase = min + (max - min) x bellows accuracy.")]
         public int coinsMin = 2, coinsMax = 5;
 
@@ -44,6 +54,7 @@ namespace Puppet.Apartment
         public bool PlayedToday { get; private set; }
 
         int phraseIndex;
+        List<TaskSpec> Today => director != null && director.Day >= 2 ? phrasesDay2 : phrases;
         Coroutine performing;
         Vector3 accordionBase;
         Transform accordionSeen;
@@ -110,6 +121,8 @@ namespace Puppet.Apartment
             coinBump = Mathf.MoveTowards(coinBump, 0f, Time.deltaTime * 3f);
             coinHud.gameObject.SetActive(Wallet.Coins > 0 || onStreet);
             coinHud.localScale = Vector3.one * (1f + coinBump * 0.25f);
+            coinText.text = coinGoal > 0 ? $"{Wallet.Coins}/{coinGoal}" : Wallet.Coins.ToString();
+            coinText.color = coinGoal > 0 && Wallet.Coins >= coinGoal ? new Color(1f, 0.82f, 0.35f) : new Color(0.97f, 0.9f, 0.78f);
         }
 
         IEnumerator Perform(float spot)
@@ -131,14 +144,14 @@ namespace Puppet.Apartment
         void NextPhrase()
         {
             if (!Playing) return;
-            if (phraseIndex >= phrases.Count) { Stop(finished: true); return; }
+            if (phraseIndex >= Today.Count) { Stop(finished: true); return; }
             bellows.ResetPhrase();
-            game.RunTask(phrases[phraseIndex]);
+            game.RunTask(Today[phraseIndex]);
         }
 
         void OnPhraseDone(TaskSpec t)
         {
-            if (!Playing || phraseIndex >= phrases.Count || t != phrases[phraseIndex]) return;
+            if (!Playing || phraseIndex >= Today.Count || t != Today[phraseIndex]) return;
             int coins = Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, bellows.PhraseAccuracy));
             StartCoroutine(DropCoins(coins));
             phraseIndex++;
@@ -216,7 +229,7 @@ namespace Puppet.Apartment
             coinText.rectTransform.SetParent(coinHud, false);
             coinText.rectTransform.anchorMin = coinText.rectTransform.anchorMax = coinText.rectTransform.pivot = new Vector2(1f, 1f);
             coinText.rectTransform.anchoredPosition = new Vector2(-70f, 4f);
-            coinText.rectTransform.sizeDelta = new Vector2(200f, 64f);
+            coinText.rectTransform.sizeDelta = new Vector2(260f, 64f);
             coinText.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             coinText.fontSize = 56;
             coinText.alignment = TextAnchor.MiddleRight;
