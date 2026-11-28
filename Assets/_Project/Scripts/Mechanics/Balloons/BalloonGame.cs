@@ -50,6 +50,10 @@ namespace Puppet.Prototype
         public bool waitForRelease = true;
         [Tooltip("After everything is held, let go of the keys one at a time, in the order shown (bedtime).")]
         public bool releaseAfter;
+        [Tooltip("The whole word appears at once on one shared timer: type (and hold) it in order before it pops.")]
+        public bool allAtOnce;
+        [Tooltip("allAtOnce: beats for the whole word.")]
+        public float wordBeats = 4f;
     }
 
     public class Step
@@ -97,6 +101,8 @@ namespace Puppet.Prototype
 
         [Header("Tempo")]
         public float bpm = 75f;
+        [Tooltip("Hear the metronome tick (off: it still keeps the beat silently).")]
+        public bool metronomeSound = false;
         public float countInBeats = 4f;
         public float pauseBeatsAfterFail = 2f;
         public float snapPauseBeats = 3f;
@@ -190,8 +196,9 @@ namespace Puppet.Prototype
             if (keys.Count == 0) keys = ZigZag(Mathf.Max(1, spec.length));
 
             // Never ask for a chord this keyboard is known to ghost on.
+            // (Not for real words: swapping a letter would misspell them.)
             var heldSoFar = new List<Key>();
-            for (int i = 0; i < keys.Count; i++)
+            for (int i = 0; i < keys.Count && !spec.allAtOnce; i++)
             {
                 bool cursedKey = spec.cursedIndices != null && Array.IndexOf(spec.cursedIndices, i) >= 0;
                 if (cursedKey) continue;
@@ -233,6 +240,10 @@ namespace Puppet.Prototype
         public event Action SequenceCompleted;
         /// <summary>The held caps were let go after a success (they fly off now).</summary>
         public event Action SequenceCleared;
+
+        [Tooltip("Tasks: after the whole sequence is held, keeping it held this long also completes it (no need to let go).")]
+        public float holdToFinishSeconds = 1.5f;
+        float successSince = -1f;
 
         public int Perfects { get; private set; }
 
@@ -355,6 +366,7 @@ namespace Puppet.Prototype
             clock.bpm = bpm;
             if (music != null) clock.Play(music, true);
             else clock.Play(ProceduralAudio.MetronomeBar(bpm), true);
+            clock.SetVolume(music != null || metronomeSound ? 1f : 0f); // the tick only keeps time: silent unless asked for
         }
 
         /// <summary>Lesson 1 let-go: that cap deflates back to waiting, later ones vanish. No failure.</summary>
@@ -467,6 +479,7 @@ namespace Puppet.Prototype
                     break;
 
                 case Phase.Playing:
+                    successSince = -1f;
                     TickPlaying(beat);
                     break;
 
@@ -476,9 +489,13 @@ namespace Puppet.Prototype
                     // holding on auto-continues so the flow never stalls.
                     bool released = !AnyHeldDown();
                     bool mustRelease = Lesson == 1 || (task != null && task.waitForRelease);
-                    if (mustRelease ? released
-                        : (beat >= successEndBeat && released) || beat >= successEndBeat + autoReleaseBeats)
-                        AfterSuccess(beat);
+                    // Tasks: holding the finished chord for a moment counts too (you don't have to let go).
+                    if (successSince < 0f) successSince = Time.time;
+                    bool heldLongEnough = task != null && Time.time - successSince >= holdToFinishSeconds;
+                    bool done = mustRelease
+                        ? released || heldLongEnough
+                        : heldLongEnough || (beat >= successEndBeat && released) || beat >= successEndBeat + autoReleaseBeats;
+                    if (done) AfterSuccess(beat);
                     break;
 
                 case Phase.Free:
@@ -552,6 +569,7 @@ namespace Puppet.Prototype
             clock.bpm = bpm;
             if (music != null) clock.Play(music, true);
             else clock.Play(ProceduralAudio.MetronomeBar(bpm), true);
+            clock.SetVolume(music != null || metronomeSound ? 1f : 0f); // the tick only keeps time: silent unless asked for
 
             StageIndex = 0;
             Tension = 0f;
@@ -608,6 +626,25 @@ namespace Puppet.Prototype
             {
                 if (beat < step.startBeat) return;
                 CurrentStepStarted = true;
+                if (task != null && task.allAtOnce)
+                {
+                    // The whole word pops up together, all on one timer.
+                    if (stepIndex == 0)
+                    {
+                        double spawn = Math.Max(step.startBeat, beat);
+                        foreach (var b in balloons)
+                        {
+                            b.spawnBeat = spawn;
+                            b.popBeat = spawn + task.wordBeats;
+                            b.state = BalloonState.Inflating;
+                            BalloonSpawned?.Invoke(b);
+                        }
+                        LayoutIndex = 0;
+                        sfx.pitch = 1f;
+                        sfx.PlayOneShot(spawnClip);
+                    }
+                    goto resolve;
+                }
                 cur.spawnBeat = Math.Max(step.startBeat, beat);
                 cur.popBeat = cur.patient ? double.MaxValue
                     : cur.spawnBeat + (task != null ? task.beatsPerBalloon : Lesson == 2 ? lessonTwoBeats : BeatsPerBalloon);
@@ -639,6 +676,7 @@ namespace Puppet.Prototype
                 }
             }
 
+            resolve:
             // 4) Resolve it.
             switch (step.type)
             {
@@ -669,7 +707,7 @@ namespace Puppet.Prototype
                     }
                     else if (beat >= cur.popBeat)
                     {
-                        if (step.type == StepType.Grab) SuspectGhost(cur);
+                        if (step.type == StepType.Grab && !(task != null && task.allAtOnce)) SuspectGhost(cur); // words: a timeout is just too slow
                         Fail(cur, step.type == StepType.Swap ? "Too slow!" : "Pop!");
                     }
                     break;
@@ -714,7 +752,7 @@ namespace Puppet.Prototype
                 // Next step on the next beat (at least a quarter beat away).
                 // Lesson 1 doesn't wait for the beat: the next letter shows up right away.
                 var curBalloon = balloons[steps[stepIndex - 1].balloon];
-                steps[stepIndex].startBeat = curBalloon.patient ? double.MinValue : Math.Ceiling(beat + 0.25);
+                steps[stepIndex].startBeat = curBalloon.patient || (task != null && task.allAtOnce) ? double.MinValue : Math.Ceiling(beat + 0.25);
                 return;
             }
 

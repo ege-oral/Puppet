@@ -53,13 +53,15 @@ namespace Puppet.PrototypeEditor
             set.landingX = -2.2f;
             set.exitOnLeft = false; // the front door, far right
             set.exitOpen = false;   // opens when the morning routine is done
+            AssignPaintedApartment(set);
 
             // The office, off to the side (sets never overlap; the hand carries him across).
             var office = new GameObject("Set: Office").AddComponent<OfficeSet>();
             office.transform.position = new Vector3(60f, 0f, 0f);
+            AssignPaintedOffice(office);
             office.minX = -14f;
             office.maxX = 14f;
-            office.landingX = 0f;
+            office.landingX = -5f; // the second desk from the left, so he walks to the memo desk (x 0)
             office.exitOnLeft = false;
             office.exitOpen = true;
             office.exitScene = "";
@@ -201,7 +203,7 @@ namespace Puppet.PrototypeEditor
             {
                 name = "Kettle on", length = 2, beatsPerBalloon = 3f, waitForRelease = false,
             });
-            MakeTimed(coffee, cook: 14f, window: 16f, "Coffee's ready!", "It boiled over!",
+            MakeTimed(coffee, cook: 7f, window: 16f, "Coffee's ready!", "It boiled over!",
                 new TaskSpec { name = "Pour coffee", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false },
                 new TaskSpec { name = "Mop up coffee", length = 4, cursedIndices = new[] { 1 }, beatsPerBalloon = 2f, waitForRelease = false });
 
@@ -209,7 +211,7 @@ namespace Puppet.PrototypeEditor
             {
                 name = "Crack eggs", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false,
             });
-            MakeTimed(breakfast, cook: 20f, window: 16f, "Breakfast!", "Burnt...",
+            MakeTimed(breakfast, cook: 13f, window: 16f, "Breakfast!", "Burnt...",
                 new TaskSpec { name = "Plate breakfast", length = 3, cursedIndices = new[] { 1 }, beatsPerBalloon = 2.5f, waitForRelease = false },
                 new TaskSpec { name = "Scrape the pan", length = 5, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2f, waitForRelease = false });
 
@@ -223,8 +225,8 @@ namespace Puppet.PrototypeEditor
                 }),
                 MakeStation(set.transform, "Accordion", StationKind.Accordion, 13.4f, "Amazed", k, new TaskSpec
                 {
-                    // The morning's finale: a 5-key chord (known ghosting combos are avoided automatically).
-                    name = "Clean the accordion", length = 5, beatsPerBalloon = 2f, waitForRelease = false,
+                    // The morning's finale: a 4-key chord (known ghosting combos are avoided automatically).
+                    name = "Clean the accordion", length = 4, beatsPerBalloon = 2f, waitForRelease = false,
                 }),
             };
 
@@ -260,6 +262,7 @@ namespace Puppet.PrototypeEditor
             director.sun = sun;
             director.cam = cam;
             routine.director = director;
+            routine.view = view;
 
             // Busking on the street: bellows (Space) + melody, coins into the hat.
             var bellowsGo = new GameObject("Bellows");
@@ -330,7 +333,9 @@ namespace Puppet.PrototypeEditor
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
             hand.rig = rig;
-            hand.wallZ = 2.42f;
+            hand.wallZ = 1.15f;
+            hand.handArt = LoadSprite("Assets/_Game/Art/Characters/GiantHand.png");      // Deniz's hand + cross bar
+            hand.sleeveArt = LoadSprite("Assets/_Game/Art/Characters/GiantHand_Sleeve.png"); // in front of the painted layers (transparent cards draw back-to-front by distance)
 
             // Day 2+: the hand stops just guiding (each move is a toggle for playtests).
             var interference = new GameObject("Hand Interference").AddComponent<HandInterference>();
@@ -350,12 +355,39 @@ namespace Puppet.PrototypeEditor
             finale.director = director;
             finale.finale = finaleSet;
             contest.finale = finale;
+
+            // Dev: Tab skips to the next section.
+            var dev = new GameObject("Dev Skip (Tab)").AddComponent<DevSkip>();
+            dev.director = director;
+            dev.walker = walker;
+            dev.apartment = routine;
+            dev.office = officeRoutine;
+            dev.performance = perform;
+            dev.shop = shop;
+            dev.contest = contest;
+            dev.finale = finale;
+            dev.cursorGame = cursorGame;
             cursorGame.hand = hand;
 
             // Bake the sets, their props and the NPC puppets into the scene: visible and editable in
             // the Scene view (Play reuses them instead of rebuilding).
             foreach (var stageSet in Object.FindObjectsByType<StageSet>(FindObjectsSortMode.None)) stageSet.EnsureBuilt();
             foreach (var station in Object.FindObjectsByType<Station>(FindObjectsSortMode.None)) station.EnsureBuilt();
+
+            // Painted apartment: the coffee machine is in the painting, so the box counter goes.
+            var apartment = Object.FindFirstObjectByType<ApartmentSet>();
+            if (apartment != null && apartment.IsPainted)
+                foreach (var st in Object.FindObjectsByType<Station>(FindObjectsSortMode.None))
+                {
+                    if (st.kind != StationKind.Coffee || st.Prop == null) continue;
+                    foreach (var n in new[] { "Counter", "Machine", "Led", "Pot" })
+                    {
+                        var c = st.Prop.Find(n);
+                        if (c != null) c.gameObject.SetActive(false);
+                    }
+                    var cup = st.Prop.Find("Cup");
+                    if (cup != null) cup.localPosition = new Vector3(0.6f, 1.74f, 1.5f); // on the painted worktop
+                }
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -385,6 +417,74 @@ namespace Puppet.PrototypeEditor
             s.burntLine = burntLine;
             s.finishTask = finish;
             s.burntTask = burnt;
+        }
+
+        const string PaintedDir = "Assets/_Project/Art/Painted/";
+
+        static void AssignPaintedApartment(ApartmentSet set) =>
+            ImportPainted("Apartment", 137f, set.paintedSprites, f => set.paintedFloor = f);
+
+        /// <summary>Office: the open-plan layers, Grimsby's furniture, and Deniz's Boss + coworker drawings.</summary>
+        static void AssignPaintedOffice(OfficeSet set)
+        {
+            ImportPainted("Office", 131.7f, set.paintedSprites, f => set.paintedFloor = f);
+            ImportPainted("Manager", 182.7f, set.managerSprites, null);
+            set.grimsbySprite = LoadSprite("Assets/_Game/Art/Characters/Boss.png");
+            set.coworkerSprites.Clear();
+            foreach (var n in new[] { "Coworker1", "Coworker", "Coworker2" })
+            {
+                var sp = LoadSprite("Assets/_Game/Art/Characters/" + n + ".png");
+                if (sp != null) set.coworkerSprites.Add(sp);
+            }
+        }
+
+        static Sprite LoadSprite(string path) => AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
+
+        /// <summary>Import the cut layers (Tools/cut_painting.py) of one set as sprites (Floor as a repeating texture).</summary>
+        static void ImportPainted(string setName, float ppu, List<Sprite> into, System.Action<Texture2D> floor)
+        {
+            string dir = PaintedDir + setName;
+            if (!AssetDatabase.IsValidFolder(dir)) return;
+            into.Clear();
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { dir }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+                bool isFloor = System.IO.Path.GetFileNameWithoutExtension(path) == "Floor";
+                bool changed = false;
+                if (isFloor)
+                {
+                    if (imp.textureType != TextureImporterType.Default || imp.wrapMode != TextureWrapMode.Repeat || imp.mipmapEnabled != true)
+                    {
+                        imp.textureType = TextureImporterType.Default;
+                        imp.wrapMode = TextureWrapMode.Repeat;
+                        imp.mipmapEnabled = true;
+                        changed = true;
+                    }
+                }
+                else
+                {
+                    var settings = new TextureImporterSettings();
+                    imp.ReadTextureSettings(settings);
+                    if (imp.textureType != TextureImporterType.Sprite || !Mathf.Approximately(imp.spritePixelsPerUnit, ppu) || settings.spriteMeshType != SpriteMeshType.FullRect || imp.mipmapEnabled)
+                    {
+                        imp.textureType = TextureImporterType.Sprite;
+                        imp.spriteImportMode = SpriteImportMode.Single;
+                        imp.spritePixelsPerUnit = ppu;
+                        imp.mipmapEnabled = false;
+                        imp.alphaIsTransparency = true;
+                        imp.ReadTextureSettings(settings);
+                        settings.spriteMeshType = SpriteMeshType.FullRect; // the wallpaper is drawn Tiled
+                        settings.spriteAlignment = (int)SpriteAlignment.Center;
+                        imp.SetTextureSettings(settings);
+                        changed = true;
+                    }
+                }
+                if (imp.maxTextureSize < 2048) { imp.maxTextureSize = 2048; changed = true; }
+                if (changed) imp.SaveAndReimport();
+                if (isFloor) floor?.Invoke(AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+                else into.Add(AssetDatabase.LoadAssetAtPath<Sprite>(path));
+            }
         }
 
         static Station MakeStation(Transform parent, string name, StationKind kind, float x, string face, float scale, TaskSpec task)

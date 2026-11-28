@@ -39,10 +39,17 @@ namespace Puppet.Prototype
         int blots, hintAfterBlots;
         float blotTime = -1f, show, doneTime = -1f, pulse;
 
-        RectTransform kbOverlay, guideRoot, inkRoot, paper, paperInk, ring, nib, blot, paperBlot;
+        RectTransform kbOverlay, guideRoot, inkRoot, paper, paperInk, ring, nib, blot, paperBlot, letGoRing;
+        Text letGoText;
+        float letGoAlpha;
+        [Tooltip("Shown over the oldest key while three keys of the stroke are held: a pen only needs two (and many keyboards can't read a 4th key while 3 are down).")]
+        public string letGoHint = "let go";
         readonly Dictionary<Key, Vector2> keyPos = new();
         readonly HashSet<Key> heldLast = new();
         readonly List<Key> pressedNow = new();
+        float liftedFor;
+        [Tooltip("Seconds with no key held before the pen counts as lifted (forgives keyboard ghosting).")]
+        public float liftGrace = 0.15f;
         Rect pathBounds;
         AudioSource sfx;
         AudioClip scratch, splat, flourish;
@@ -84,6 +91,7 @@ namespace Puppet.Prototype
         void ResetStroke()
         {
             next = 0;
+            liftedFor = 0f;
             Clear(inkRoot);
             Clear(paperInk);
             blot.gameObject.SetActive(false);
@@ -151,7 +159,10 @@ namespace Puppet.Prototype
             }
 
             // The pen lifted: nothing held any more.
-            if (next > 0 && heldLast.Count == 0) { Blot(); return; }
+            // (A short grace first: a keyboard that ghosts may report the next key only once the
+            // previous one is lifted, leaving a frame or two with nothing held.)
+            if (next > 0 && heldLast.Count == 0) liftedFor += Time.deltaTime; else liftedFor = 0f;
+            if (liftedFor > liftGrace) { liftedFor = 0f; Blot(); return; }
             UpdateMarkers();
         }
 
@@ -187,6 +198,29 @@ namespace Puppet.Prototype
             }
             nib.gameObject.SetActive(next > 0 && blotTime < 0f);
             if (next > 0) nib.localPosition = keyPos[path[next - 1]];
+
+            // Holding an old key (two or more behind the pen): ask to let go of it. Rolling only
+            // needs the last two keys, and a 4th key often doesn't register with 3 held (ghosting).
+            int old = -1;
+            if (blotTime < 0f)
+                for (int i = 0; i <= next - 3; i++)
+                    if (heldLast.Contains(path[i])) { old = i; break; }
+            letGoAlpha = Mathf.MoveTowards(letGoAlpha, old >= 0 ? 1f : 0f, Time.deltaTime / (old >= 0 ? 0.15f : 0.2f));
+            letGoRing.gameObject.SetActive(letGoAlpha > 0f);
+            letGoText.gameObject.SetActive(letGoAlpha > 0f);
+            if (old >= 0)
+            {
+                letGoRing.localPosition = keyPos[path[old]];
+                letGoText.rectTransform.localPosition = keyPos[path[old]] + new Vector2(0f, 75f + Mathf.Sin(pulse * 2.4f) * 5f);
+            }
+            if (letGoAlpha > 0f)
+            {
+                letGoRing.GetComponent<Image>().color = new Color(0.86f, 0.24f, 0.2f, 0.9f * letGoAlpha);
+                letGoRing.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(pulse * 10f));
+                letGoText.color = new Color(0.97f, 0.9f, 0.78f, letGoAlpha);
+                letGoText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(pulse * 1.7f) * 3f);
+                letGoText.transform.SetAsLastSibling();
+            }
         }
 
         // ---------- drawing ----------
@@ -300,6 +334,23 @@ namespace Puppet.Prototype
                 ring = NewImage("NextKey", kbOverlay, new Color(0.98f, 0.82f, 0.35f, 0.9f)).rectTransform;
                 ring.GetComponent<Image>().sprite = RingSprite();
                 ring.sizeDelta = new Vector2(110f, 110f);
+                letGoRing = NewImage("LetGo", kbOverlay, new Color(0.86f, 0.24f, 0.2f, 0.9f)).rectTransform;
+                letGoRing.GetComponent<Image>().sprite = RingSprite();
+                letGoRing.sizeDelta = new Vector2(104f, 104f);
+                letGoRing.gameObject.SetActive(false);
+                letGoText = new GameObject("LetGoHint", typeof(RectTransform)).AddComponent<Text>();
+                letGoText.rectTransform.SetParent(kbOverlay, false);
+                letGoText.rectTransform.sizeDelta = new Vector2(240f, 40f);
+                letGoText.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                letGoText.fontSize = 30;
+                letGoText.alignment = TextAnchor.MiddleCenter;
+                letGoText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                letGoText.raycastTarget = false;
+                letGoText.text = letGoHint;
+                var o = letGoText.gameObject.AddComponent<Outline>();
+                o.effectColor = new Color(0.16f, 0.11f, 0.09f, 0.9f);
+                o.effectDistance = new Vector2(1.5f, -1.5f);
+                letGoText.gameObject.SetActive(false);
                 nib = NewImage("Nib", kbOverlay, Ink).rectTransform;
                 nib.GetComponent<Image>().sprite = Circle();
                 nib.sizeDelta = new Vector2(26f, 26f);

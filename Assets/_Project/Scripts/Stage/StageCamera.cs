@@ -112,6 +112,9 @@ namespace Puppet.Apartment
         {
             if (taskCam == null) return;
             taskFocus.position = feet;
+            // Snap the task camera onto this spot first: otherwise it starts from wherever the last
+            // task was (maybe the other end of the set) and damps across, swinging Edmund out of frame.
+            if (taskCam.Priority < LivePriority) taskCam.PreviousStateIsValid = false;
             taskCam.Priority = LivePriority;
             InTask = true;
         }

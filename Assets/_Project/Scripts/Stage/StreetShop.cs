@@ -25,6 +25,10 @@ namespace Puppet.Apartment
         public float triggerRange = 1.1f;
         public string buyLine = "Bronze scissors, please.";
         public string poorLine = "Bronze scissors: {0} coins. I have {1}.";
+        [Tooltip("After the busking show, while the bronze pair is still in the window: a nudge toward the shop.")]
+        public string afterShowLine = "Those scissors sure looked shiny...";
+        public float afterShowSeconds = 3f;
+        float remarkUntil = -1f;
         public string mortimerLine = "A fine pair. Mind your strings.";
 
         [Tooltip("Where along the string the snip happens: 0 at Edmund's hand, 1 at the bar.")]
@@ -41,6 +45,10 @@ namespace Puppet.Apartment
 
         void Start()
         {
+            if (performance != null) performance.ShowEnded += () =>
+            {
+                if (!BronzeBought && Wallet.Coins >= bronzePrice) remarkUntil = Time.time + afterShowSeconds;
+            };
             sfx = gameObject.AddComponent<AudioSource>();
             clink = ProceduralAudio.Blip(1320f, 0.25f, 0.08f);
             doorGlow = street.ShopDoor.Find("Glow")?.GetComponent<SpriteRenderer>();
@@ -57,7 +65,13 @@ namespace Puppet.Apartment
             bool here = onStreet && !busy && !BronzeBought && walker.inputEnabled && Mathf.Abs(x - door) < triggerRange;
             bool canBuy = Wallet.Coins >= bronzePrice;
 
-            if (here)
+            bool remark = !here && !busy && !BronzeBought && onStreet && walker.inputEnabled && Time.time < remarkUntil;
+            if (remark)
+            {
+                bubble.Show(edmund.transform, afterShowLine, upKeyHint: false);
+                shownByMe = true;
+            }
+            else if (here)
             {
                 bubble.Show(edmund.transform, canBuy ? buyLine : string.Format(poorLine, bronzePrice, Wallet.Coins), upKeyHint: canBuy);
                 shownByMe = true;
@@ -71,7 +85,7 @@ namespace Puppet.Apartment
             // The door glows when there's something to buy.
             if (doorGlow != null)
             {
-                float a = Buying ? 0.9f : here && canBuy ? 0.55f : 0f;
+                float a = Buying ? 0.9f : (here || remark) && canBuy ? 0.55f : 0f; // the remark points at the shop too
                 var c = doorGlow.color;
                 c.a = Mathf.MoveTowards(c.a, a, Time.deltaTime * 2f);
                 doorGlow.color = c;
@@ -81,6 +95,15 @@ namespace Puppet.Apartment
             bool up = kb != null && kb.upArrowKey.isPressed;
             if (up && !upWasDown && here && canBuy) StartCoroutine(Buy());
             upWasDown = up;
+        }
+
+        /// <summary>Dev skip: the bronze scissors are bought (free) and the bronze string is cut.</summary>
+        public void DevBuy()
+        {
+            if (BronzeBought || Buying) return;
+            BronzeBought = true;
+            street.WindowScissors[0].gameObject.SetActive(false);
+            GameEvents.RaiseStringCut(0);
         }
 
         IEnumerator Buy()

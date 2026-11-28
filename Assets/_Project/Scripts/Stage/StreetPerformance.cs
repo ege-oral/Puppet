@@ -42,16 +42,18 @@ namespace Puppet.Apartment
         {
             new TaskSpec { name = "Phrase 2.1", length = 4, beatsPerBalloon = 2.5f, waitForRelease = false },
             new TaskSpec { name = "Phrase 2.2", length = 4, cursedIndices = new[] { 1 }, beatsPerBalloon = 2.5f, waitForRelease = false },
-            new TaskSpec { name = "Phrase 2.3", length = 5, beatsPerBalloon = 2.5f, waitForRelease = false },
-            new TaskSpec { name = "Phrase 2.4", length = 5, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2.3", length = 4, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Phrase 2.4", length = 4, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2f, waitForRelease = false },
         };
         [Tooltip("Shown next to the coins once Edmund knows what he's saving for (the contest fee). 0 = none.")]
         [System.NonSerialized] public int coinGoal;
         [Tooltip("Coins per phrase = min + (max - min) x bellows accuracy.")]
-        public int coinsMin = 2, coinsMax = 5;
+        public int coinsMin = 4, coinsMax = 6; // a full show = 16-24 coins: enough for the bronze pair (12) on Day 1
 
         public bool Playing { get; private set; }
         public bool PlayedToday { get; private set; }
+        /// <summary>A normal busking show ended (finished or walked off).</summary>
+        public event System.Action ShowEnded;
 
         int phraseIndex;
         List<TaskSpec> active;
@@ -179,6 +181,13 @@ namespace Puppet.Apartment
             NextPhrase();
         }
 
+        /// <summary>Dev skip: end any show (counts as today's).</summary>
+        public void DevStop()
+        {
+            if (Playing) Stop(finished: false);
+            PlayedToday = true;
+        }
+
         void Stop(bool finished)
         {
             if (!Playing) return;
@@ -201,6 +210,7 @@ namespace Puppet.Apartment
                 return;
             }
             PlayedToday = true; // one show a day (walking off mid-song counts too)
+            ShowEnded?.Invoke();
             if (finished)
             {
                 sfx.PlayOneShot(applause);

@@ -38,13 +38,36 @@ namespace Puppet.Apartment
         public string[] memoWordsDay1 = { "OBEY", "NOD", "SMILE" };
         public string[] memoWordsDay2 = { "BOW", "SIT", "QUIET" };
         public string[] memoWordsDay3 = { "STAY", "OBEY", "DANCE" };
-        public float beatsPerLetter = 3f;
+        [Tooltip("The whole word appears at once: time to type it = base + per letter (beats; 75 bpm = 0.8 s).")]
+        public float wordBaseBeats = 1.2f, wordBeatsPerLetter = 0.6f;
 
         [Header("Signature")]
         public string signLine = "Sign these. MY name.";
-        [Tooltip("Grimsby's signature: a route of neighbouring keys (one pen stroke).")]
-        public Key[] signaturePath = { Key.T, Key.R, Key.E, Key.D, Key.C, Key.V, Key.B, Key.N, Key.J, Key.U };
-        public int documents = 2;
+        [Tooltip("Grimsby's own signature: a hooked G (one pen stroke, 5 keys). Signed last on Day 1, forged from memory on Day 2.")]
+        public Key[] signaturePath = { Key.Y, Key.G, Key.B, Key.N, Key.J };
+
+        /// <summary>A shape drawn as one pen stroke over neighbouring keys (5 keys at most: a 6-key chord ghosts).</summary>
+        [System.Serializable]
+        public class Shape
+        {
+            public string name;
+            public Key[] keys;
+            public Shape(string n, params Key[] k) { name = n; keys = k; }
+        }
+
+        [Tooltip("The other papers on his desk: each one gets a different shape (picked at random, no repeats). F is avoided: it ghosts on some keyboards.")]
+        public List<Shape> paperShapes = new()
+        {
+            new Shape("V (approved)", Key.W, Key.S, Key.X, Key.D, Key.R),
+            new Shape("Mountain", Key.Z, Key.S, Key.E, Key.D, Key.C),
+            new Shape("Lightning", Key.T, Key.G, Key.Y, Key.H, Key.U),
+            new Shape("Tick", Key.H, Key.N, Key.J, Key.I),
+            new Shape("Smile", Key.Q, Key.A, Key.Z, Key.X, Key.C),
+            new Shape("Wave", Key.B, Key.H, Key.N, Key.J, Key.M),
+        };
+        [Tooltip("Papers to sign on Day 1: the first ones are random shapes, the last one is his signature.")]
+        public int documents = 3;
+        readonly List<Key[]> todaysPapers = new();
 
         [Header("Day 2: the forgery")]
         public string cabinetLine = "His cabinet. His signature.";
@@ -131,6 +154,7 @@ namespace Puppet.Apartment
         {
             TypingDone = SigningDone = DrillDone = FilesDone = false;
             wordIndex = docIndex = 0;
+            todaysPapers.Clear();
             SetupDay();
         }
 
@@ -143,7 +167,8 @@ namespace Puppet.Apartment
             {
                 var keys = new string[w.Length];
                 for (int i = 0; i < w.Length; i++) keys[i] = w[i].ToString();
-                wordSpecs.Add(new TaskSpec { name = "Memo " + w, keys = keys, length = w.Length, beatsPerBalloon = beatsPerLetter, waitForRelease = true });
+                wordSpecs.Add(new TaskSpec { name = "Memo " + w, keys = keys, length = w.Length, allAtOnce = true,
+                    wordBeats = wordBaseBeats + wordBeatsPerLetter * w.Length, beatsPerBalloon = 99f, waitForRelease = true });
             }
             grimsby.gameObject.SetActive(GrimsbyIn);
             set.AwayHat.gameObject.SetActive(!GrimsbyIn);
@@ -236,7 +261,23 @@ namespace Puppet.Apartment
         void BeginSignature()
         {
             bool guide = current == Task.Signing && Day <= 1;
-            signature.Begin(signaturePath, guide, guide ? 0 : hintAfterBlots);
+            var path = signaturePath; // the cabinet: his signature, from memory
+            if (current == Task.Signing)
+            {
+                if (todaysPapers.Count == 0) DealPapers();
+                path = todaysPapers[Mathf.Clamp(docIndex, 0, todaysPapers.Count - 1)];
+            }
+            signature.Begin(path, guide, guide ? 0 : hintAfterBlots);
+        }
+
+        // A different shape on every paper (shuffled pool), his own signature on the last one.
+        void DealPapers()
+        {
+            todaysPapers.Clear();
+            var pool = new List<Shape>(paperShapes);
+            for (int i = pool.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (pool[i], pool[j]) = (pool[j], pool[i]); }
+            for (int i = 0; i < documents - 1 && pool.Count > 0; i++) todaysPapers.Add(pool[i % pool.Count].keys);
+            todaysPapers.Add(signaturePath);
         }
 
         void OnWordDone(TaskSpec spec)
@@ -278,6 +319,12 @@ namespace Puppet.Apartment
             if (keyboardOwner != null) keyboardOwner.externalTask = false;
             stageCam.EndTask(); // pull back so the cabinet and the strings are both in view
             sfx.PlayOneShot(creak);
+            if (set.SafeFront != null)
+            {
+                var safe = set.SafeFront;
+                yield return StringSnip.Animate(0.3f, t => safe.color = new Color(1f, 1f, 1f, 1f - t)); // the painted safe swings aside
+                safe.gameObject.SetActive(false);
+            }
             var doors = set.CabinetDoors;
             yield return StringSnip.Animate(0.6f, t =>
             {
@@ -341,6 +388,21 @@ namespace Puppet.Apartment
         }
 
         void OnBlotted() => edmund.SetFace("Surprised");
+
+        /// <summary>Dev skip: stop any task and count the day's office work as done. Skipping the
+        /// Day 2 forgery still takes the silver scissors (the silver string is cut).</summary>
+        public void DevFinishAll()
+        {
+            if (opening) return;
+            if (current != Task.None) Cancel();
+            TypingDone = SigningDone = DrillDone = FilesDone = true;
+            if (Day >= 2 && !SilverTaken)
+            {
+                SilverTaken = true;
+                set.SilverScissors.gameObject.SetActive(false);
+                GameEvents.RaiseStringCut(1);
+            }
+        }
 
         void Cancel()
         {

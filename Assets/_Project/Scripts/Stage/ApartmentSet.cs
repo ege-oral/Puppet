@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -28,6 +29,23 @@ namespace Puppet.Apartment
         static readonly Color DayGlass = new(0.72f, 0.85f, 1f);
         static readonly Color NightGlass = new(0.42f, 0.3f, 0.75f);
 
+        [Header("Painted art (Deniz's BG_Home, cut into depth layers by Tools/cut_painting.py)")]
+        [Tooltip("Build from the painted layers when they're assigned; off = the box placeholder.")]
+        public bool painted = true;
+        public List<Sprite> paintedSprites = new();
+        public Texture2D paintedFloor;
+        [Tooltip("Painted layers are unlit (they keep Deniz's colours): tinted like this at night.")]
+        public Color nightTint = new(0.36f, 0.3f, 0.52f);
+        public Color nightWindowTint = new(0.62f, 0.5f, 1f);
+        [SerializeField, HideInInspector] List<SpriteRenderer> paintedRenderers = new();
+        [SerializeField, HideInInspector] SpriteRenderer paintedWindow;
+        [SerializeField, HideInInspector] Renderer paintedFloorRenderer;
+
+        /// <summary>The set was built from the painted layers (not boxes).</summary>
+        public bool IsPainted => paintedRenderers.Count > 0;
+
+        Sprite P(string n) => paintedSprites.Find(s => s != null && s.name == n);
+
         /// <summary>Coming home in the evening: he's lowered just inside the front door.</summary>
         public override float EveningLandingX => X0 + 13.6f;
 
@@ -43,6 +61,9 @@ namespace Puppet.Apartment
             if (windowGlass != null) windowGlass.material.color = night ? NightGlass : DayGlass;
             if (windowGlass != null) windowGlass.material.SetColor("_BaseColor", night ? NightGlass : DayGlass);
             if (moonLight != null) moonLight.enabled = night;
+            foreach (var sr in paintedRenderers) if (sr != null) sr.color = night ? nightTint : Color.white;
+            if (paintedWindow != null) paintedWindow.color = night ? nightWindowTint : Color.white;
+            if (paintedFloorRenderer != null) paintedFloorRenderer.sharedMaterial.SetColor("_BaseColor", night ? nightTint : Color.white);
             if (moonBeam != null) moonBeam.enabled = night;
         }
         [SerializeField, HideInInspector] TextMesh calendarDay, calendarNumber;
@@ -59,6 +80,110 @@ namespace Puppet.Apartment
         void Reset() { minX = -13f; maxX = 17f; landingX = -2.2f; exitOnLeft = false; }
 
         protected override void Build()
+        {
+            if (painted && P("Wall") != null && paintedFloor != null) BuildPainted();
+            else BuildBoxes();
+        }
+
+        // ---------- Painted (Deniz's art in depth layers) ----------
+        // Pixels -> world: 137 px per unit puts the painting's wall (630 px, floor line at y 630) at
+        // the stage's 4.6-unit wall height. Each piece keeps its painted size; wall-hung pieces keep
+        // their painted height, furniture stands on the floor. Depth (z) separates the layers, so the
+        // perspective camera gives real parallax between them.
+        const float Ppu = 137f, FloorPy = 630f;
+
+        SpriteRenderer Card(Transform parent, string name, Vector3 pos, int order)
+        {
+            var sr = InkArt.Add(name, parent, P(name), pos, order);
+            paintedRenderers.Add(sr);
+            return sr;
+        }
+
+        // A piece hung on the wall: painted pixel rows top..bottom keep their height above the floor.
+        SpriteRenderer Hung(Transform r, string name, float x, float pyTop, float pyBottom, float z, int order) =>
+            Card(r, name, new Vector3(x, (FloorPy - (pyTop + pyBottom) * 0.5f) / Ppu, z), order);
+
+        // Furniture standing on the floor.
+        SpriteRenderer Stand(Transform r, string name, float x, float pyTop, float pyBottom, float z, int order) =>
+            Card(r, name, new Vector3(x, (pyBottom - pyTop) * 0.5f / Ppu, z), order);
+
+        void BuildPainted()
+        {
+            var r = transform;
+            paintedRenderers.Clear();
+
+            // Bathroom stays a box room (no painted bathroom yet: the shower station builds itself).
+            Room(r, -13f, -6.5f, new Color(0.6f, 0.62f, 0.6f), new Color(0.78f, 0.8f, 0.78f));
+            SideWall(r, -13f);
+            SideWall(r, 17f);
+            Divider(r, -6.5f, new Color(0.45f, 0.33f, 0.25f));
+            // The rest is one painted room; keep only the dark close posts (they sell the parallax).
+            foreach (float x in new[] { 1.8f, 10f })
+                Prims.Box(r, "PostFront", new Vector3(x, WallH * 0.5f, -1.4f), new Vector3(0.3f, WallH + 1f, 0.3f), new Color(0.16f, 0.12f, 0.09f));
+
+            // Painted floorboards on the real floor (unlit: Deniz's colours).
+            float x0 = -6.5f, x1 = 17f, w = x1 - x0;
+            var floor = Prims.Box(r, "PaintedFloor", new Vector3((x0 + x1) * 0.5f, -0.05f, -1f), new Vector3(w, 0.1f, 12f), Color.white);
+            var fr = floor.GetComponent<Renderer>();
+            var fm = new Material(Prims.Glow(Color.white)) { name = "Painted Floor" };
+            fm.SetTexture("_BaseMap", paintedFloor);
+            fm.SetTextureScale("_BaseMap", new Vector2(w / (paintedFloor.width / Ppu), 12f / (paintedFloor.height / Ppu) * 0.5f));
+            fm.SetColor("_BaseColor", Color.white);
+            fr.sharedMaterial = fm;
+            fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            paintedFloorRenderer = fr;
+
+            // The wallpaper, tiled along the whole room.
+            var wall = Card(r, "Wall", new Vector3((x0 + x1) * 0.5f, WallH * 0.5f, 2.56f), -40);
+            wall.drawMode = SpriteDrawMode.Tiled;
+            wall.size = new Vector2(w, WallH);
+
+            // Bedroom: nightstand overlapping the bed's cut-off left edge; window; plants and pictures.
+            Stand(r, "Bed", -2.8f, 340, 692, 1.6f, -22);
+            Stand(r, "Nightstand", -4.15f, 296, 652, 1.3f, -21);
+            paintedWindow = Hung(r, "Window", 0.2f, 50, 505, 2.5f, -30);
+            Hung(r, "PlantShelf", -4.4f, 34, 336, 2.5f, -30);
+            Hung(r, "Frames", -2.3f, 172, 348, 2.5f, -30);
+
+            // Kitchen: the painted coffee machine lines up with the coffee station (x 3.9).
+            Stand(r, "Counter", 4.73f, 318, 648, 1.8f, -22);
+            Hung(r, "Shelf", 4.85f, 136, 334, 2.45f, -30);
+            Hung(r, "Lamp", 5.6f, 0, 134, 2.0f, -25);
+
+            // Living room: coat on its hooks, the front door (exit, far right).
+            Hung(r, "Coat", 11.3f, 186, 514, 2.5f, -30);
+            FrontDoor = new GameObject("FrontDoor").transform;
+            FrontDoor.SetParent(r, false);
+            FrontDoor.localPosition = new Vector3(15.9f, 0f, 0f);
+            Stand(FrontDoor, "Door", 0f, 126, 672, 2.45f, -25);
+            var glow = InkArt.Add("Glow", FrontDoor, InkArt.Glow(), new Vector3(0f, 1.9f, 2.3f), -24, new Color(1f, 0.85f, 0.5f, 0f));
+            glow.transform.localScale = Vector3.one * 3.6f;
+            Prims.PointLight(r, new Vector3(5.6f, 3.6f, 1.2f), new Color(1f, 0.85f, 0.6f), 5f, 1.2f); // the hanging lamp
+
+            // Night: moonlight through the painted window.
+            moonLight = Prims.PointLight(r, new Vector3(0.2f, 2.3f, 1.6f), moonColor, 6f, 2.2f);
+            moonLight.enabled = false;
+            moonBeam = InkArt.Add("MoonBeam", r, InkArt.Glow(), new Vector3(0.6f, 1.4f, 2.0f), -6, new Color(moonColor.r, moonColor.g, moonColor.b, 0.22f));
+            moonBeam.transform.localScale = new Vector3(2.4f, 4.2f, 1f);
+            moonBeam.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+            moonBeam.enabled = false;
+
+            // Calendar (MON 1...), on the kitchen wall by the door frame.
+            Prims.Box(r, "Calendar", new Vector3(2.6f, 2.5f, 2.47f), new Vector3(0.7f, 0.8f, 0.02f), new Color(0.95f, 0.92f, 0.85f));
+            calendarDay = Prims.Label(r, "MON", new Vector3(2.6f, 2.65f, 2.44f), 0.028f, new Color(0.8f, 0.1f, 0.1f));
+            calendarNumber = Prims.Label(r, "1", new Vector3(2.6f, 2.35f, 2.44f), 0.05f, Color.black);
+
+            // Bathroom bits (boxes, like before).
+            Prims.Box(r, "Mirror", new Vector3(-7.8f, 2.2f, 2.47f), new Vector3(0.7f, 0.9f, 0.03f), new Color(0.75f, 0.85f, 0.9f));
+            Prims.Box(r, "Sink", new Vector3(-7.8f, 0.85f, 2.2f), new Vector3(0.7f, 0.15f, 0.5f), Color.white);
+            Prims.Box(r, "SinkLeg", new Vector3(-7.8f, 0.4f, 2.3f), new Vector3(0.15f, 0.8f, 0.15f), new Color(0.9f, 0.9f, 0.88f));
+
+            Foreground(r);
+        }
+
+        // ---------- Box placeholder ----------
+
+        void BuildBoxes()
         {
             var r = transform;
 

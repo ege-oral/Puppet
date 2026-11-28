@@ -48,9 +48,9 @@ namespace Puppet.Apartment
         [Range(0f, 1f)] public float passScore = 0.6f;
         public List<TaskSpec> contestPhrases = new()
         {
-            new TaskSpec { name = "Contest 1", length = 5, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false },
-            new TaskSpec { name = "Contest 2", length = 5, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2.5f, waitForRelease = false },
-            new TaskSpec { name = "Contest 3", length = 5, beatsPerBalloon = 2f, waitForRelease = false },
+            new TaskSpec { name = "Contest 1", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Contest 2", length = 4, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2.5f, waitForRelease = false },
+            new TaskSpec { name = "Contest 3", length = 4, beatsPerBalloon = 2f, waitForRelease = false },
         };
         public float cutT = 0.6f;
 
@@ -122,6 +122,19 @@ namespace Puppet.Apartment
         {
             bubble.Show(who, line, upKeyHint: up);
             shownByMe = true;
+        }
+
+        /// <summary>Dev skip: the contest is won, every string is cut, the hand comes for him.</summary>
+        public void DevWin()
+        {
+            if (ContestWon) return;
+            Paid = true;
+            ContestWon = true;
+            street.PrizeScissors.gameObject.SetActive(false);
+            GameEvents.RaiseStringCut(0);
+            GameEvents.RaiseStringCut(1);
+            GameEvents.RaiseStringCut(2);
+            if (finale != null) finale.Begin();
         }
 
         IEnumerator Enter()

@@ -46,6 +46,13 @@ namespace Puppet.Prototype
             IsRunning = true;
         }
 
+        /// <summary>Volume of the clip that drives the clock (0 = silent; the beat keeps time).</summary>
+        public void SetVolume(float v)
+        {
+            if (source == null) source = GetComponent<AudioSource>();
+            source.volume = v;
+        }
+
         public void Stop()
         {
             source.Stop();

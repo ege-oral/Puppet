@@ -70,6 +70,24 @@ namespace Puppet.Apartment
             Arrived?.Invoke(to);
         }
 
+        /// <summary>Dev skip: put Edmund in a set instantly (no lift), camera and lighting included.</summary>
+        public void DevJump(StageSet to)
+        {
+            if (Busy || to == null) return;
+            float x = walker.transform.position.x;
+            float newX = to.LandingX;
+            walker.holdAtX = null;
+            walker.inputEnabled = true;
+            walker.Teleport(newX);
+            var p = walker.transform.position; p.y = 0f; walker.transform.position = p;
+            stageCam.liftY = 0f;
+            walker.set = to;
+            current = to;
+            to.ApplyLighting(sun, cam);
+            stageCam.SwitchSet(to, new Vector3(newX - x, 0f, 0f));
+            Arrived?.Invoke(to);
+        }
+
         /// <summary>Carry Edmund to <paramref name="to"/> (or, if null, lift him and load <paramref name="scene"/>).</summary>
         public void GoTo(StageSet to) { if (!Busy) StartCoroutine(Change(to, null)); }
 

@@ -43,6 +43,15 @@ namespace Puppet.Apartment
         public float keyboardShownY = -260f, keyboardHiddenY = -820f;
 
         public string startFace = "Sleepy";
+
+        [Header("Tutorial (first task of Day 1)")]
+        [Tooltip("The first task you start teaches press-and-hold: each letter waits (never pops), letting go steps back.")]
+        public bool tutorial = true;
+        public string firstHint = "press and hold";
+        public string nextHint = "hold, and press";
+        public BalloonView view;
+        public bool TutorialDone { get; private set; }
+        TaskSpec lesson;
         [Tooltip("What Edmund says at the front door before the morning routine is done; the unfinished tasks follow.")]
         public string closedDoorLine = "Still need:";
         [Tooltip("What Edmund says at the front door at night.")]
@@ -240,6 +249,15 @@ namespace Puppet.Apartment
             keyboardT = Mathf.MoveTowards(keyboardT, current != null || externalTask ? 1f : 0f, dt / blend);
             ApplyKeyboard();
 
+            // The tutorial hint floats over the waiting letter: "press and hold", then "hold, and press".
+            if (view != null)
+            {
+                string h = null;
+                if (lesson != null && current != null && game.CurrentStep != null)
+                    h = game.CurrentStep.balloon == 0 ? firstHint : nextHint;
+                view.hint = h;
+            }
+
             if (heldAccordion != null)
             {
                 // He carries it in front of his chest.
@@ -281,7 +299,21 @@ namespace Puppet.Apartment
         IEnumerator RunWhenFramed(Station s)
         {
             yield return new WaitForSeconds(stageCam.BlendTime * startAtBlend);
-            if (current == s) game.RunTask(s.CurrentTask);
+            if (current != s) yield break;
+            if (tutorial && !TutorialDone && director != null && director.Day == 1)
+            {
+                // The lesson: this task's letters, but each one waits for you, and letting go of a held
+                // letter takes the sequence back to it. No DON'Ts yet.
+                var t = s.CurrentTask;
+                lesson = new TaskSpec
+                {
+                    name = t.name + " (lesson)", keys = t.keys, length = Mathf.Clamp(t.length, 2, 3),
+                    patient = true, waitForRelease = t.waitForRelease, beatsPerBalloon = t.beatsPerBalloon,
+                };
+                game.RunTask(lesson);
+                yield break;
+            }
+            game.RunTask(s.CurrentTask);
         }
 
         // "Still need: coffee, shower." (list order)
@@ -293,6 +325,26 @@ namespace Puppet.Apartment
             return $"{closedDoorLine} {string.Join(", ", left)}.";
         }
 
+        /// <summary>Dev skip: stop any task, count the whole morning as done (lesson included).</summary>
+        public void DevFinishAll()
+        {
+            if (current != null) CancelCurrent();
+            externalTask = false;
+            TutorialDone = true;
+            lesson = null;
+            foreach (var s in stations) s.DevComplete();
+        }
+
+        /// <summary>Dev skip from the evening: the next morning right away (no bedtime, no fade).</summary>
+        public void DevMorning()
+        {
+            if (current != null) CancelCurrent();
+            Night = false;
+            set.night = false;
+            director.AdvanceDay();
+            set.ApplyLighting(director.sun, director.cam);
+        }
+
         void CancelCurrent()
         {
             var s = current;
@@ -300,6 +352,7 @@ namespace Puppet.Apartment
             StopAllCoroutines(); // a task still waiting for the camera must not start later
             game.CancelTask();
             s.Cancel();
+            lesson = null; // walked off mid-lesson: the next task you start teaches it again
             walker.holdAtX = null;
             walker.inputEnabled = true;
             stageCam.EndTask();
@@ -315,6 +368,7 @@ namespace Puppet.Apartment
         void OnTaskSucceeded(TaskSpec t)
         {
             if (current == null) return;
+            if (t == lesson) { TutorialDone = true; lesson = null; }
             var s = current;
             current = null;
             s.Succeed();

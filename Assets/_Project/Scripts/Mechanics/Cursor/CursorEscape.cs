@@ -97,17 +97,18 @@ namespace Puppet.Prototype
             var cursor = new GameObject("Cursor", typeof(RectTransform)).GetComponent<RectTransform>();
             cursor.SetParent(area, false);
             cursor.anchoredPosition = Start;
-            var arrow = Img(cursor, "Arrow", Color.white, new Vector2(20, 32), Vector2.zero);
+            // A real pointer arrow (tip = the hot spot at the cursor's position).
+            var arrow = Img(cursor, "Arrow", Color.white, new Vector2(30, 46), Vector2.zero);
+            arrow.sprite = PointerSprite();
             arrow.rectTransform.pivot = new Vector2(0f, 1f);
             arrow.rectTransform.anchoredPosition = Vector2.zero;
-            arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 22f);
-            var outline = arrow.gameObject.AddComponent<Outline>();
-            outline.effectColor = Color.black;
-            outline.effectDistance = new Vector2(2, -2);
 
-            UnityEngine.Cursor.visible = false;
-            UnityEngine.Cursor.lockState = CursorLockMode.Locked;
-            Vector2 pos = Start;
+            // Start the fake cursor where the real one was, then take the real one away: the hand
+            // moves the fake one around (drags, flips, weighs it down), so the system cursor must
+            // never show at the same time.
+            Vector2 pos = RealCursorInArea();
+            cursor.anchoredPosition = pos;
+            HideSystemCursor();
             bool won = false;
 
             // Phase 1: getting close to the file sets off the warning.
@@ -267,12 +268,80 @@ namespace Puppet.Prototype
 
         void Update()
         {
+            // The editor (and alt-tab) can give the system cursor back: keep it hidden while running.
+            if (Running && root != null) HideSystemCursor();
             bool c = Mouse.current != null && Mouse.current.leftButton.isPressed;
             bool k = Keyboard.current != null && Keyboard.current.tabKey.isPressed;
             clickNow = c && !clickWas;
             skipNow = k && !skipWas;
             clickWas = c;
             skipWas = k;
+        }
+
+        static void HideSystemCursor()
+        {
+            if (UnityEngine.Cursor.lockState != CursorLockMode.Locked) UnityEngine.Cursor.lockState = CursorLockMode.Locked;
+            if (UnityEngine.Cursor.visible) UnityEngine.Cursor.visible = false;
+        }
+
+        // The real mouse position in the minigame's 1920x1080 area (clamped to its bounds).
+        Vector2 RealCursorInArea()
+        {
+            if (Mouse.current == null || area == null) return Start;
+            var canvas = canvasRoot.GetComponentInParent<Canvas>();
+            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(area, Mouse.current.position.ReadValue(), cam, out var local))
+                return Start;
+            return Move(local, Vector2.zero);
+        }
+
+        static Sprite pointer;
+
+        // Classic arrow pointer: white with an ink outline, tip at the top-left corner.
+        static Sprite PointerSprite()
+        {
+            if (pointer != null) return pointer;
+            const int w = 30, h = 46;
+            // Outline polygon in pixels (y down from the tip).
+            var poly = new Vector2[] { new(1, 1), new(1, 37), new(10, 29), new(16, 43), new(22, 40), new(16, 27), new(27, 27) };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                bool inside = Inside(poly, p);
+                float edge = EdgeDistance(poly, p);
+                Color32 c = new(0, 0, 0, 0);
+                if (inside) c = edge < 2.2f ? new Color32(20, 16, 14, 255) : new Color32(255, 255, 255, 255);
+                else if (edge < 1f) c = new Color32(20, 16, 14, (byte)(255 * (1f - edge)));
+                px[(h - 1 - y) * w + x] = c; // texture rows go up
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px);
+            tex.Apply();
+            pointer = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0f, 1f));
+            return pointer;
+        }
+
+        static bool Inside(Vector2[] poly, Vector2 p)
+        {
+            bool c = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) && p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                    c = !c;
+            return c;
+        }
+
+        static float EdgeDistance(Vector2[] poly, Vector2 p)
+        {
+            float best = float.MaxValue;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                Vector2 a = poly[j], b = poly[i], ab = b - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Vector2.Dot(ab, ab));
+                best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+            }
+            return best;
         }
 
         // ---------- screen ----------

@@ -13,6 +13,17 @@ namespace Puppet.Prototype
     {
         public PuppetRig rig;
 
+        [Header("Drawn hand (Deniz's GiantHand: a hand gripping a cross bar with rings)")]
+        [Tooltip("Empty = the procedural placeholder hand.")]
+        public Sprite handArt;
+        [Tooltip("Seamless sleeve strip, tiled up from the cuff out of frame.")]
+        public Sprite sleeveArt;
+        // Ring screws on the drawn bar (x from left, y from top, 0..1), as in Deniz's EdmundPuppet.
+        static readonly Vector2 RingL = new(0.109f, 0.773f), RingR = new(0.886f, 0.775f), RingB = new(0.494f, 0.95f);
+        // The sleeve's span at the top edge of the drawing.
+        const float SleeveX0 = 0.449f, SleeveX1 = 0.827f;
+        Vector3 gripOffset; // drawn bar point -> hand transform (local, drawing units)
+
         [Header("Look")]
         public Color skin = new(0.93f, 0.76f, 0.62f);
         [Tooltip("World width of the hand sprite (the bar is ~1.9 wide on a 0.55-scale Edmund).")]
@@ -50,23 +61,65 @@ namespace Puppet.Prototype
             if (rig == null) rig = GetComponentInParent<PuppetRig>();
             bar = rig != null ? rig.transform.Find("ControlBar") : null;
 
-            var sprites = BuildSprites(width, skin);
+            var sprites = handArt != null ? (handArt, handArt) : BuildSprites(width, skin);
             hand = new GameObject("Hand").AddComponent<SpriteRenderer>();
             hand.transform.SetParent(transform, false);
-            hand.sprite = sprites.hand;
+            hand.sprite = sprites.Item1;
             hand.sortingOrder = sortingOrder;
+            if (handArt != null) UseDrawnHand();
 
             if (castShadow)
             {
                 shadow = new GameObject("Hand Shadow").AddComponent<SpriteRenderer>();
                 shadow.transform.SetParent(transform, false);
-                shadow.sprite = sprites.shadow;
+                shadow.sprite = sprites.Item2;
                 shadow.color = new Color(0f, 0f, 0f, shadowAlpha);
                 shadow.sortingOrder = -10;
-                shadow.transform.localScale = Vector3.one * shadowScale;
+                shadow.transform.localScale = hand.transform.localScale * shadowScale;
             }
             baseShadowScale = shadowScale;
             Snap();
+        }
+
+        // Deniz's hand + bar: sized so its end rings sit where Edmund's arm strings hang, the strings
+        // re-hung on its drawn rings, our plain bar hidden, the sleeve tiled up out of frame.
+        void UseDrawnHand()
+        {
+            var a = rig.Anchor(0).position; var b = rig.Anchor(1).position; // left arm, right arm
+            float nativeW = handArt.rect.width / handArt.pixelsPerUnit, nativeH = handArt.rect.height / handArt.pixelsPerUnit;
+            float worldW = Vector3.Distance(a, b) / (RingR.x - RingL.x);
+            hand.transform.localScale = Vector3.one * (worldW / nativeW);
+            Vector3 P(Vector2 uv) => new((uv.x - 0.5f) * nativeW, (0.5f - uv.y) * nativeH, 0f);
+            // Hang the strings on the drawn rings (legs between the end rings, head on the bottom ring).
+            void Hang(int i, Vector3 local)
+            {
+                var t = rig.Anchor(i);
+                t.SetParent(hand.transform, false);
+                t.localPosition = local;
+            }
+            Vector3 l = P(RingL), r = P(RingR);
+            Hang(0, l);                                // left arm
+            Hang(1, r);                                // right arm
+            Hang(2, Vector3.Lerp(l, r, 0.3f));         // left leg
+            Hang(3, Vector3.Lerp(l, r, 0.7f));         // right leg
+            Hang(4, P(RingB));                         // head
+            gripOffset = (l + r) * 0.5f;
+            rig.HideBarArt();
+
+            if (sleeveArt != null)
+            {
+                var sl = new GameObject("Sleeve").AddComponent<SpriteRenderer>();
+                sl.transform.SetParent(hand.transform, false);
+                sl.sprite = sleeveArt;
+                sl.drawMode = SpriteDrawMode.Tiled;
+                sl.tileMode = SpriteTileMode.Continuous;
+                sl.sortingOrder = sortingOrder;
+                float natW = sleeveArt.rect.width / sleeveArt.pixelsPerUnit;
+                float width = (SleeveX1 - SleeveX0) * nativeW, s = width / natW, len = nativeH * 4f;
+                sl.transform.localScale = Vector3.one * s;
+                sl.size = new Vector2(natW, len / s);
+                sl.transform.localPosition = new Vector3(((SleeveX0 + SleeveX1) * 0.5f - 0.5f) * nativeW, nativeH * 0.5f - 0.02f + len * 0.5f, 0f);
+            }
         }
 
         /// <summary>A sharp upward tug (the hand yanks the strings).</summary>
@@ -89,7 +142,9 @@ namespace Puppet.Prototype
             lastX = bar.position.x;
         }
 
-        Vector3 GripPoint() => bar.position + new Vector3(0f, 0f, -0.05f);
+        // Drawn hand: put the middle of its rings on the bar (the rings carry the strings).
+        Vector3 GripPoint() => bar.position + new Vector3(0f, 0f, -0.05f)
+            - (handArt != null ? hand.transform.rotation * Vector3.Scale(gripOffset, hand.transform.localScale) : Vector3.zero);
 
         Vector3 ShadowPoint(Vector3 handPos) => new(handPos.x + shadowOffset.x, handPos.y + shadowOffset.y, wallZ);
 
@@ -112,13 +167,14 @@ namespace Puppet.Prototype
             var right = bar.right;
             float barSlope = Mathf.Atan2(right.y * Mathf.Sign(right.x + 1e-5f), Mathf.Abs(right.x) + 1e-4f) * Mathf.Rad2Deg;
             float tilt = Mathf.Clamp(-vx * 2.5f, -10f, 10f) + barSlope;
-            t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, 0f, tilt), 1f - Mathf.Exp(-10f * dt));
+            // (Drawn hand: the tangle spins it round too, so its strings cross.)
+            t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, handArt != null ? rig.barSpin : 0f, tilt), 1f - Mathf.Exp(-10f * dt));
 
             if (shadow != null)
             {
                 shadow.transform.position = Vector3.SmoothDamp(shadow.transform.position, ShadowPoint(t.position), ref shadowVel, shadowFollow);
                 shadow.transform.rotation = t.rotation;
-                shadow.transform.localScale = Vector3.one * baseShadowScale * (1f + 0.35f * anger);
+                shadow.transform.localScale = hand.transform.localScale * baseShadowScale * (1f + 0.35f * anger);
                 // Lifted off the floor (set changes) there is no wall behind him: the shadow fades.
                 float lifted = rig.transform.position.y;
                 float alpha = Mathf.Lerp(shadowAlpha, Mathf.Min(0.8f, shadowAlpha * 1.4f), anger);

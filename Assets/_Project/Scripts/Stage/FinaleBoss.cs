@@ -121,6 +121,17 @@ namespace Puppet.Apartment
             Hits = 0;
         }
 
+        /// <summary>Dev skip: Phase 1 done, Edmund at the door.</summary>
+        public void DevSkipRun()
+        {
+            if (Current != Phase.Run) return;
+            walker.Teleport(finale.EndDoor.position.x - 0.9f);
+        }
+
+        /// <summary>Scale that makes <paramref name="sp"/> this many world units wide.</summary>
+        static float FitWidth(Sprite sp, float width) =>
+            sp == null ? 1f : width / (sp.rect.width / sp.pixelsPerUnit);
+
         void Lift(float y)
         {
             var p = walker.transform.position;
@@ -135,7 +146,7 @@ namespace Puppet.Apartment
             sr.sprite = hand != null ? hand.HandSprite : null;
             sr.color = hand != null ? Color.Lerp(Color.white, hand.angrySkin, 1f) : Color.white;
             sr.sortingOrder = 30;
-            sr.transform.localScale = Vector3.one * handScale;
+            sr.transform.localScale = Vector3.one * FitWidth(sr.sprite, handScale * 1.5f); // world width
             return sr;
         }
 
@@ -206,7 +217,7 @@ namespace Puppet.Apartment
             fist.sprite = hand != null ? hand.HandSprite : null;
             fist.color = new Color(fistTint.r, fistTint.g, fistTint.b, 0f);
             fist.sortingOrder = 25;
-            fist.transform.localScale = Vector3.one * 1.6f;
+            fist.transform.localScale = Vector3.one * FitWidth(fist.sprite, 2.4f);
             float fall = 0.2f;
             for (float t = 0f; t < telegraph; t += Time.deltaTime)
             {

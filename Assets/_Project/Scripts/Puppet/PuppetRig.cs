@@ -112,6 +112,15 @@ namespace Puppet.Prototype
             slump = 1f;
         }
 
+        /// <summary>String anchor (0-3 limbs, 4 head): a drawn hand can take them onto its own bar.</summary>
+        public Transform Anchor(int i) => anchors[i];
+
+        /// <summary>The hand art carries its own control bar: hide ours (the anchors keep working).</summary>
+        public void HideBarArt()
+        {
+            foreach (var r in barRoot.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+        }
+
         /// <summary>A point along a story string (0 bronze, 1 silver, 2 gold): t = 0 at the puppet, 1 at the bar.</summary>
         public Vector3 StoryStringPoint(int index, float t)
         {

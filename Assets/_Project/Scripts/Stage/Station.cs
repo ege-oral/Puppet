@@ -122,6 +122,16 @@ namespace Puppet.Apartment
         }
 
         /// <summary>A new morning: everything back to untouched (the accordion back on its chair).</summary>
+        /// <summary>Dev skip: count this task as done.</summary>
+        public void DevComplete()
+        {
+            Active = false;
+            Phase = StationPhase.Done;
+            if (result != null) result.gameObject.SetActive(true);
+            if (flame != null) flame.gameObject.SetActive(false);
+            if (dust != null) dust.gameObject.SetActive(false);
+        }
+
         public void ResetForNewDay()
         {
             Phase = StationPhase.Idle;

@@ -62,6 +62,14 @@ namespace Puppet.Prototype
         readonly List<Slot> slots = new();
         readonly Dictionary<Key, VirtualKeyboard.KeySprites> spriteMap = new();
         readonly List<Image> dots = new();
+        [Tooltip("The row of dots showing how many letters are left in the sequence.")]
+        public bool showProgressDots = false;
+
+        /// <summary>Tutorial: a tiny wobbling hint floating over the letter that's waiting (null = none).</summary>
+        [System.NonSerialized] public string hint;
+        Text hintText;
+        float hintAlpha;
+        int hintSlot = -1;
         Font font;
         Sprite circle;
         RectTransform rowRoot, meterRoot;
@@ -351,6 +359,42 @@ namespace Puppet.Prototype
             if (s.cap.sprite != sprite) s.cap.sprite = sprite;
         }
 
+        void LateUpdate() => UpdateHint();
+
+        void UpdateHint()
+        {
+            if (hintText == null)
+            {
+                hintText = new GameObject("Tutorial Hint", typeof(RectTransform)).AddComponent<Text>();
+                hintText.rectTransform.SetParent(rowRoot, false);
+                hintText.rectTransform.sizeDelta = new Vector2(400f, 40f);
+                hintText.font = font;
+                hintText.fontSize = 30;
+                hintText.alignment = TextAnchor.MiddleCenter;
+                hintText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                hintText.raycastTarget = false;
+                var o = hintText.gameObject.AddComponent<Outline>();
+                o.effectColor = new Color(0.16f, 0.11f, 0.09f, 0.9f);
+                o.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            var step = game.CurrentStep;
+            bool waiting = !string.IsNullOrEmpty(hint) && step != null && game.CurrentPhase == BalloonGame.Phase.Playing
+                && step.balloon < slots.Count && game.Balloons[step.balloon].state == BalloonState.Inflating;
+            if (waiting && hintSlot != step.balloon) { hintSlot = step.balloon; hintAlpha = 0f; } // fade in over each new letter
+            hintAlpha = Mathf.MoveTowards(hintAlpha, waiting ? 1f : 0f, Time.deltaTime / (waiting ? 0.5f : 0.15f));
+            hintText.gameObject.SetActive(hintAlpha > 0f);
+            if (hintAlpha <= 0f) return;
+            hintText.text = hint;
+            hintText.transform.SetAsLastSibling();
+            float t = Time.time;
+            var anchor = slots[Mathf.Clamp(hintSlot, 0, slots.Count - 1)].root;
+            // Floats just above the letter, bobbing and gently wobbling.
+            hintText.rectTransform.anchoredPosition = anchor.anchoredPosition + new Vector2(0f, 120f + Mathf.Sin(t * 2.4f) * 6f);
+            hintText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.7f) * 3f);
+            hintText.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(t * 3.1f) * 0.03f);
+            hintText.color = new Color(Cream.r, Cream.g, Cream.b, 0.9f * hintAlpha);
+        }
+
         void UpdateHud(IReadOnlyList<Balloon> balloons, double beat, float beatPulse)
         {
             var phase = game.CurrentPhase;
@@ -381,7 +425,8 @@ namespace Puppet.Prototype
             while (dots.Count < balloons.Count) dots.Add(NewDot());
             for (int i = 0; i < dots.Count; i++)
             {
-                bool on = i < balloons.Count && phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
+                // Off: showing what's still to come takes the tension out (Efe). Kept as a toggle.
+                bool on = showProgressDots && i < balloons.Count && phase is not (BalloonGame.Phase.Idle or BalloonGame.Phase.Free);
                 dots[i].gameObject.SetActive(on);
                 if (!on) continue;
                 float x = (i - (balloons.Count - 1) * 0.5f) * 36f;
@@ -398,7 +443,7 @@ namespace Puppet.Prototype
             }
 
             // Driven from outside (stage tasks): only show the beat while a task is running.
-            beatDot.gameObject.SetActive(!game.externalControl || game.InTask);
+            beatDot.gameObject.SetActive((!game.externalControl || game.InTask) && string.IsNullOrEmpty(hint)); // the lesson waits: no beat
             beatDot.color = new Color(Cream.r, Cream.g, Cream.b, 0.15f + beatPulse * 0.85f);
             beatDot.rectTransform.localScale = Vector3.one * (1f + beatPulse * 0.4f);
 
