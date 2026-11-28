@@ -49,6 +49,16 @@ namespace Puppet.Apartment
         [System.NonSerialized] public int coinGoal;
         [Tooltip("Coins per phrase = min + (max - min) x bellows accuracy.")]
         public int coinsMin = 4, coinsMax = 6; // a full show = 16-24 coins: enough for the bronze pair (12) on Day 1
+        [Tooltip("Music volume left when the bellows are choked (pinned at an end).")]
+        [Range(0f, 1f)] public float chokedGain = 0.08f;
+
+        [Header("Phrase score (coins + contest)")]
+        [Tooltip("Share of the phrase score from the bellows; the rest is the melody (fingers).")]
+        [Range(0f, 1f)] public float bellowsWeight = 0.6f;
+        [Tooltip("Melody value of an on-time grab that wasn't PERFECT.")]
+        [Range(0f, 1f)] public float goodGrabValue = 0.6f;
+        [Tooltip("Melody score lost per pop (each pop restarts the phrase).")]
+        [Range(0f, 1f)] public float popPenalty = 0.25f;
 
         public bool Playing { get; private set; }
         public bool PlayedToday { get; private set; }
@@ -56,14 +66,24 @@ namespace Puppet.Apartment
         public event System.Action ShowEnded;
 
         int phraseIndex;
+        int phraseGrabs, phrasePops;
+        float phraseGrabValue;
         List<TaskSpec> active;
         System.Action<float> contestDone;
         float contestSum;
         int contestCount;
         /// <summary>This show is the Day 3 contest: no coins, an applause score instead.</summary>
         public bool ContestMode { get; private set; }
-        /// <summary>Live contest score 0..1: bellows accuracy over the finished phrases + the current one.</summary>
-        public float ContestScore => (contestSum + (Playing ? bellows.PhraseAccuracy : 0f)) / Mathf.Max(1, contestCount + (Playing ? 1 : 0));
+        /// <summary>The finale duel drives this show (no applause meter, no walking off).</summary>
+        public bool DuelMode { get; private set; }
+        System.Func<int, IEnumerator> beforePhrase;
+        System.Action<int, float> afterPhrase;
+        /// <summary>Live contest score 0..1: phrase scores (bellows + melody) over the finished phrases + the current one.</summary>
+        public float ContestScore => (contestSum + (Playing ? PhraseScore : 0f)) / Mathf.Max(1, contestCount + (Playing ? 1 : 0));
+        /// <summary>The fingers this phrase: grab quality (PERFECT = 1), minus pops. 1 before any grab.</summary>
+        public float MelodyAccuracy => Mathf.Clamp01((phraseGrabs > 0 ? phraseGrabValue / phraseGrabs : 1f) - popPenalty * phrasePops);
+        /// <summary>This phrase so far, bellows + melody, 0..1.</summary>
+        public float PhraseScore => Mathf.Lerp(MelodyAccuracy, bellows.PhraseAccuracy, bellowsWeight);
         List<TaskSpec> Today => director != null && director.Day >= 2 ? phrasesDay2 : phrases;
         Coroutine performing;
         Vector3 accordionBase;
@@ -79,6 +99,9 @@ namespace Puppet.Apartment
         void Start()
         {
             game.TaskSucceeded += OnPhraseDone;
+            game.BalloonGrabbed += OnGrab;
+            game.BalloonPopped += OnPop;
+            bellows.Burst += OnBellowsBurst;
             if (director != null) director.NewDay += _ => PlayedToday = false;
             Wallet.Reset();
             Wallet.Changed += OnCoins;
@@ -90,7 +113,13 @@ namespace Puppet.Apartment
 
         void OnDestroy()
         {
-            if (game != null) game.TaskSucceeded -= OnPhraseDone;
+            if (game != null)
+            {
+                game.TaskSucceeded -= OnPhraseDone;
+                game.BalloonGrabbed -= OnGrab;
+                game.BalloonPopped -= OnPop;
+            }
+            if (bellows != null) bellows.Burst -= OnBellowsBurst;
             Wallet.Changed -= OnCoins;
         }
 
@@ -109,12 +138,16 @@ namespace Puppet.Apartment
             upWasDown = up;
 
             bool esc = kb != null && kb.escapeKey.isPressed;
-            if (esc && !escWasDown && Playing) Stop(finished: false);
+            if (esc && !escWasDown && Playing && !DuelMode) Stop(finished: false);
             escWasDown = esc;
 
-            // The music sounds full only while the bellows are right.
+            // The bellows can only burst while a phrase is actually being played.
+            bellows.strainArmed = Playing && game.InTask && game.CurrentPhase == BalloonGame.Phase.Playing;
+
+            // The music sounds full only while the bellows are right, and only while air moves.
             if (music == null) music = game.GetComponent<HoldMusic>();
-            if (music != null) music.externalGain = Playing ? Mathf.Lerp(0.3f, 1f, bellows.Accuracy) : 1f;
+            if (music != null)
+                music.externalGain = Playing ? Mathf.Lerp(0.3f, 1f, bellows.Accuracy) * Mathf.Lerp(chokedGain, 1f, bellows.Airflow) : 1f;
 
             // His accordion squeezes with the bellows.
             var acc = routine != null ? routine.HeldAccordion : null;
@@ -153,10 +186,16 @@ namespace Puppet.Apartment
         }
 
         /// <summary>The Day 3 contest: same show (bellows + melody) at the contest spot, scored, no coins.</summary>
-        public void StartContest(float spot, List<TaskSpec> contestPhrases, System.Action<float> done)
+        /// <param name="before">Optional: runs before each phrase (e.g. the hand's call in the duel).</param>
+        /// <param name="after">Optional: each finished phrase (index, score).</param>
+        public void StartContest(float spot, List<TaskSpec> contestPhrases, System.Action<float> done,
+            System.Func<int, IEnumerator> before = null, System.Action<int, float> after = null, bool duel = false)
         {
             if (Playing) return;
             ContestMode = true;
+            DuelMode = duel;
+            beforePhrase = before;
+            afterPhrase = after;
             active = contestPhrases;
             contestDone = done;
             contestSum = 0f;
@@ -168,17 +207,52 @@ namespace Puppet.Apartment
         {
             if (!Playing) return;
             if (phraseIndex >= active.Count) { Stop(finished: true); return; }
+            if (beforePhrase != null) performing = StartCoroutine(GatedPhrase(phraseIndex));
+            else StartPhrase();
+        }
+
+        IEnumerator GatedPhrase(int i)
+        {
+            yield return beforePhrase(i);
+            if (Playing && phraseIndex == i) StartPhrase();
+        }
+
+        void StartPhrase()
+        {
             bellows.ResetPhrase();
+            bellows.Relax();
+            phraseGrabs = phrasePops = 0;
+            phraseGrabValue = 0f;
             game.RunTask(active[phraseIndex]);
         }
 
         void OnPhraseDone(TaskSpec t)
         {
             if (!Playing || phraseIndex >= active.Count || t != active[phraseIndex]) return;
-            if (ContestMode) { contestSum += bellows.PhraseAccuracy; contestCount++; }
-            else StartCoroutine(DropCoins(Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, bellows.PhraseAccuracy))));
+            float score = PhraseScore;
+            if (ContestMode) { contestSum += score; contestCount++; afterPhrase?.Invoke(phraseIndex, score); }
+            else StartCoroutine(DropCoins(Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, score))));
             phraseIndex++;
             NextPhrase();
+        }
+
+        void OnGrab(Balloon b)
+        {
+            if (!Playing || !game.InTask) return;
+            phraseGrabs++;
+            phraseGrabValue += b.perfect ? 1f : goodGrabValue;
+        }
+
+        // Out of air: the phrase is lost exactly like a popped letter (same letters again after the pause).
+        void OnBellowsBurst()
+        {
+            if (Playing) game.ForceFail("Out of air!");
+        }
+
+        void OnPop(Balloon b)
+        {
+            if (Playing && game.InTask) phrasePops++;
+            bellows.Relax(); // a fresh try for the bellows too
         }
 
         /// <summary>Dev skip: end any show (counts as today's).</summary>
@@ -204,6 +278,9 @@ namespace Puppet.Apartment
             {
                 // The contest reports back (score, or -1 = walked off) and decides what happens.
                 ContestMode = false;
+                DuelMode = false;
+                beforePhrase = null;
+                afterPhrase = null;
                 var done = contestDone;
                 contestDone = null;
                 done?.Invoke(finished ? contestSum / Mathf.Max(1, contestCount) : -1f);

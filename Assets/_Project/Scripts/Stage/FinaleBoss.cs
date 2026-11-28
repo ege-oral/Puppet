@@ -10,7 +10,7 @@ namespace Puppet.Apartment
     ///  Phase 1 (here): run right while shadow fists rain from above. A dark disc on the floor
     ///  warns where a fist will land; go back and forth to dodge. A hit knocks him a few steps back
     ///  (no death, no restart). Reaching the door ends the phase.
-    ///  Phase 2 (next): the real hand waits behind the door (Tame the Hand).
+    ///  Phase 2 (FinaleDuel): the real hand waits at the door, an accordion duel (Tame the Hand).
     /// </summary>
     public class FinaleBoss : MonoBehaviour
     {

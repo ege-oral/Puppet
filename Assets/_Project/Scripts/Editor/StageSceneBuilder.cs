@@ -370,7 +370,7 @@ namespace Puppet.PrototypeEditor
             interference.canvasRoot = (RectTransform)canvas.transform;
             interference.stageCam = stageCam;
 
-            // The finale: the grab, Phase 1 (shadow fists), Phase 2 next.
+            // The finale: the grab, Phase 1 (shadow fists), then Phase 2 (the duel, below).
             var finale = new GameObject("Finale").AddComponent<FinaleBoss>();
             finale.walker = walker;
             finale.edmund = rig;
@@ -379,6 +379,18 @@ namespace Puppet.PrototypeEditor
             finale.director = director;
             finale.finale = finaleSet;
             contest.finale = finale;
+
+            // Phase 2: the accordion duel with the real hand at the door.
+            var duel = new GameObject("Finale Duel").AddComponent<FinaleDuel>();
+            duel.walker = walker;
+            duel.edmund = rig;
+            duel.hand = hand;
+            duel.stageCam = stageCam;
+            duel.finale = finale;
+            duel.finaleSet = finaleSet;
+            duel.performance = perform;
+            duel.bellows = bellows;
+            duel.bubble = bubble;
 
             // Dev: Tab skips to the next section.
             var dev = new GameObject("Dev Skip (Tab)").AddComponent<DevSkip>();
@@ -390,6 +402,7 @@ namespace Puppet.PrototypeEditor
             dev.shop = shop;
             dev.contest = contest;
             dev.finale = finale;
+            dev.duel = duel;
             dev.cursorGame = cursorGame;
             cursorGame.hand = hand;
 

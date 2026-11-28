@@ -589,6 +589,19 @@ namespace Puppet.Prototype
             CurrentPhase = Phase.Idle;
         }
 
+        /// <summary>Fail the running task from outside (e.g. the accordion runs out of air): the newest
+        /// live balloon pops, and the same letters come back after the usual pause, like any pop.</summary>
+        public bool ForceFail(string reason)
+        {
+            if (task == null || CurrentPhase != Phase.Playing) return false;
+            Balloon culprit = null;
+            foreach (var b in balloons)
+                if (b.state is BalloonState.Held or BalloonState.Inflating or BalloonState.Swapping) culprit = b;
+            culprit ??= balloons[steps[stepIndex].balloon];
+            Fail(culprit, reason);
+            return true;
+        }
+
         void ReleaseHeld()
         {
             bool any = false;

@@ -14607,6 +14607,7 @@ MonoBehaviour:
   shop: {fileID: 1135935885}
   contest: {fileID: 1550553669}
   finale: {fileID: 1527575003}
+  duel: {fileID: 1714739293}
   cursorGame: {fileID: 1244889890}
   cooldown: 0.35
 --- !u!4 &621260388
@@ -28772,6 +28773,12 @@ MonoBehaviour:
   canvasRoot: {fileID: 622588169}
   beatsPerStroke: 2
   tolerance: 0.3
+  chokeGrace: 0.12
+  wheezeVolume: 0.22
+  canFail: 1
+  burstBeats: 2.5
+  strainBelowAccuracy: 0.25
+  graceBeats: 4
   widgetPos: {x: -700, y: 120}
 --- !u!4 &1139502104
 Transform:
@@ -44670,6 +44677,100 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1713576488}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1714739292
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1714739294}
+  - component: {fileID: 1714739293}
+  m_Layer: 0
+  m_Name: Finale Duel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1714739293
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1714739292}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d08461f63d6f84081956d5e5d497f1c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Puppet.Apartment.FinaleDuel
+  walker: {fileID: 94721627}
+  edmund: {fileID: 94721626}
+  hand: {fileID: 1570703824}
+  stageCam: {fileID: 1790097469}
+  finale: {fileID: 1527575003}
+  finaleSet: {fileID: 2049535370}
+  performance: {fileID: 1893376756}
+  bellows: {fileID: 1139502103}
+  bubble: {fileID: 683736851}
+  startLine: Not anymore.
+  rounds:
+  - name: Duel 1
+    keys: []
+    length: 3
+    cursedIndices: 01000000i
+    patient: 0
+    beatsPerBalloon: 2.5
+    waitForRelease: 0
+    releaseAfter: 0
+    allAtOnce: 0
+    wordBeats: 4
+  - name: Duel 2
+    keys: []
+    length: 4
+    cursedIndices: 0100000003000000i
+    patient: 0
+    beatsPerBalloon: 2.5
+    waitForRelease: 0
+    releaseAfter: 0
+    allAtOnce: 0
+    wordBeats: 4
+  - name: Duel 3
+    keys: []
+    length: 4
+    cursedIndices: 0000000002000000i
+    patient: 0
+    beatsPerBalloon: 2
+    waitForRelease: 0
+    releaseAfter: 0
+    allAtOnce: 0
+    wordBeats: 4
+  strokeBeats:
+  - 2
+  - 2
+  - 1
+  answerGraceBeats: 2
+  handWidth: 2.6
+  hoverOffset: {x: 1.5, y: 2.6}
+  grabY: 2
+  puppetYank: 0.45
+--- !u!4 &1714739294
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1714739292}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1714788851
 GameObject:
   m_ObjectHideFlags: 0
@@ -49302,6 +49403,10 @@ MonoBehaviour:
     wordBeats: 4
   coinsMin: 4
   coinsMax: 6
+  chokedGain: 0.08
+  bellowsWeight: 0.6
+  goodGrabValue: 0.6
+  popPenalty: 0.25
 --- !u!4 &1893376757
 Transform:
   m_ObjectHideFlags: 0
@@ -56215,3 +56320,4 @@ SceneRoots:
   - {fileID: 143271846}
   - {fileID: 1527575004}
   - {fileID: 621260388}
+  - {fileID: 1714739294}

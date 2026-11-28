@@ -44,7 +44,7 @@ namespace Puppet.Apartment
         public string readyLine = "Ready when you are.";
         public string againLine = "Again! With feeling!";
         public string winLine = "Splendid! The prize is yours.";
-        [Tooltip("Applause needed to win (average bellows accuracy over the show, 0..1).")]
+        [Tooltip("Applause needed to win (average phrase score over the show, bellows + melody, 0..1).")]
         [Range(0f, 1f)] public float passScore = 0.6f;
         public List<TaskSpec> contestPhrases = new()
         {
@@ -231,7 +231,7 @@ namespace Puppet.Apartment
 
         void UpdateMeter()
         {
-            bool on = performance.ContestMode && performance.Playing;
+            bool on = performance.ContestMode && performance.Playing && !performance.DuelMode;
             meter.gameObject.SetActive(on);
             if (!on) return;
             float score = Mathf.Clamp01(performance.ContestScore);

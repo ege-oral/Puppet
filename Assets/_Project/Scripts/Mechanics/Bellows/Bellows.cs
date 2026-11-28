@@ -9,6 +9,10 @@ namespace Puppet.Prototype
     /// Hold Space = squeeze the bellows shut, release = it opens again. A ghost outline shows where
     /// the bellows should be on the beat (closing over <see cref="beatsPerStroke"/> beats, then
     /// opening); staying on it keeps the music full. No text: a picture of the bellows + a space key.
+    /// Air powers the notes: squeezed fully shut while still holding (or wide open while still
+    /// released), no air moves, so the melody chokes and the bellows wheeze.
+    /// Strain: choked or far off the ghost, the bellows strain; full strain bursts (<see cref="Burst"/>),
+    /// which fails the phrase just like a popped letter.
     /// </summary>
     public class Bellows : MonoBehaviour
     {
@@ -20,6 +24,19 @@ namespace Puppet.Prototype
         public float beatsPerStroke = 2f;
         [Tooltip("How far off (0..1 of the stroke) still counts as partly right.")]
         public float tolerance = 0.3f;
+        [Tooltip("Seconds stuck at an end (no air moving) before the notes start to choke. Covers a clean turn.")]
+        public float chokeGrace = 0.12f;
+        [Range(0f, 1f)] public float wheezeVolume = 0.22f;
+
+        [Header("Losing (like a pop)")]
+        [Tooltip("Off = the bellows can only thin the music, never fail the phrase.")]
+        public bool canFail = true;
+        [Tooltip("Beats of choking / being way off before the bellows burst.")]
+        public float burstBeats = 2.5f;
+        [Tooltip("Below this accuracy counts as way off (strains like choking).")]
+        [Range(0f, 1f)] public float strainBelowAccuracy = 0.25f;
+        [Tooltip("Beats after Begin before strain can build (time to find the rhythm).")]
+        public float graceBeats = 4f;
 
         [Header("Widget (canvas px)")]
         public Vector2 widgetPos = new(-700f, 120f);
@@ -30,6 +47,14 @@ namespace Puppet.Prototype
         public float Target { get; private set; }
         /// <summary>Smoothed 0..1, for the music and the colour.</summary>
         public float Accuracy { get; private set; } = 1f;
+        /// <summary>Smoothed 0..1: 1 = air is moving through the reeds, 0 = stuck at an end (choked).</summary>
+        public float Airflow { get; private set; } = 1f;
+        /// <summary>0..1: how close the bellows are to bursting.</summary>
+        public float Strain { get; private set; }
+        /// <summary>Set from outside each frame: strain may only build while a phrase is live.</summary>
+        [System.NonSerialized] public bool strainArmed;
+        /// <summary>Full strain: the phrase is lost. Strain resets itself.</summary>
+        public event System.Action Burst;
         /// <summary>Average accuracy since the last <see cref="ResetPhrase"/>.</summary>
         public float PhraseAccuracy => phraseFrames > 0 ? phraseSum / phraseFrames : 1f;
 
@@ -45,23 +70,40 @@ namespace Puppet.Prototype
         readonly RectTransform[] pleats = new RectTransform[6];
         float phraseSum;
         int phraseFrames;
-        float show;
+        float show, stuckFor, graceLeft;
+        AudioSource wheeze;
 
         const float OpenWidth = 300f, ClosedWidth = 90f, Height = 150f, EndWidth = 56f;
 
-        void Awake() => Build();
+        void Awake()
+        {
+            Build();
+            wheeze = gameObject.AddComponent<AudioSource>();
+            wheeze.clip = WheezeLoop();
+            wheeze.loop = true;
+            wheeze.playOnAwake = false;
+            wheeze.volume = 0f;
+        }
 
-        public void Begin()
+        /// <param name="graceOverride">Beats before strain can build; negative = <see cref="graceBeats"/>.</param>
+        public void Begin(float graceOverride = -1f)
         {
             Running = true;
             Position = 0f;
             Accuracy = 1f;
+            Airflow = 1f;
+            stuckFor = 0f;
+            Strain = 0f;
+            graceLeft = (graceOverride >= 0f ? graceOverride : graceBeats) * (clock != null ? clock.SecondsPerBeat : 0.8f);
             ResetPhrase();
         }
 
         public void End() => Running = false;
 
         public void ResetPhrase() { phraseSum = 0f; phraseFrames = 0; }
+
+        /// <summary>Clear the strain (after a burst, or a fresh phrase).</summary>
+        public void Relax() => Strain = 0f;
 
         void Update()
         {
@@ -90,7 +132,35 @@ namespace Puppet.Prototype
                 phraseSum += acc;
                 phraseFrames++;
                 Accuracy = Mathf.Lerp(Accuracy, acc, 1f - Mathf.Exp(-6f * dt));
+
+                // Air only moves while the bellows move: pinned at an end, nothing sounds.
+                bool stuck = (held && Position >= 1f) || (!held && Position <= 0f);
+                stuckFor = stuck ? stuckFor + dt : 0f;
+                float air = stuckFor > chokeGrace ? 0f : 1f;
+                Airflow = Mathf.Lerp(Airflow, air, 1f - Mathf.Exp(-(air > Airflow ? 20f : 10f) * dt));
+
+                // Strain builds while choked or way off; good playing lets it ease off twice as fast.
+                graceLeft -= dt;
+                bool straining = Airflow < 0.35f || Accuracy < strainBelowAccuracy;
+                if (canFail && strainArmed && graceLeft <= 0f)
+                {
+                    float fill = dt / Mathf.Max(0.1f, burstBeats * spb);
+                    Strain = Mathf.Clamp01(Strain + (straining ? fill : -2f * fill));
+                    if (Strain >= 1f)
+                    {
+                        Strain = 0f;
+                        Burst?.Invoke();
+                    }
+                }
+                else Strain = Mathf.MoveTowards(Strain, 0f, dt);
             }
+            else Airflow = Mathf.MoveTowards(Airflow, 1f, dt * 4f);
+
+            // The wheeze: breathy noise while choked (only during a show).
+            float wv = Running ? (1f - Airflow) * wheezeVolume : 0f;
+            wheeze.volume = Mathf.MoveTowards(wheeze.volume, wv, dt * 2f);
+            if (wheeze.volume > 0f && !wheeze.isPlaying) wheeze.Play();
+            else if (wheeze.volume <= 0f && wheeze.isPlaying) wheeze.Stop();
 
             // Draw: the real bellows (filled) over the ghost outline (where it should be).
             float w = Mathf.Lerp(OpenWidth, ClosedWidth, Position);
@@ -101,9 +171,44 @@ namespace Puppet.Prototype
             rightEnd.anchoredPosition = new Vector2(w * 0.5f + EndWidth * 0.5f, 0f);
             for (int i = 0; i < pleats.Length; i++)
                 pleats[i].anchoredPosition = new Vector2(Mathf.Lerp(-w * 0.5f, w * 0.5f, (i + 1f) / (pleats.Length + 1f)), 0f);
-            bodyImg.color = Color.Lerp(Bad, Good, Accuracy);
+            bodyImg.color = Color.Lerp(Color.Lerp(Bad, Good, Accuracy), Bad, Strain);
             keyImg.color = held ? KeyRed : Cream;
             root.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, show);
+            // Choked: the bellows strain and tremble.
+            // Strain: it bulges and shakes harder until it bursts.
+            float choke = Running ? Mathf.Max(1f - Airflow, Strain * 1.6f) : 0f;
+            root.anchoredPosition = widgetPos + choke * 5f * new Vector2(Mathf.Sin(Time.time * 53f), Mathf.Sin(Time.time * 41f));
+            bellowsBody.localScale = new Vector3(1f, 1f + 0.12f * Strain * Strain, 1f);
+        }
+
+        /// <summary>A seamless loop of breathy, band-limited noise with a slow wobble: air hissing through closed reeds.</summary>
+        static AudioClip WheezeLoop()
+        {
+            const int rate = 44100;
+            int n = rate; // 1 s
+            var data = new float[n];
+            var rng = new System.Random(11);
+            float lo = 0f, lo2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float white = (float)(rng.NextDouble() * 2 - 1);
+                lo = Mathf.Lerp(lo, white, 0.25f);   // cut the fizz
+                lo2 = Mathf.Lerp(lo2, lo, 0.03f);    // cut the rumble (band = lo - lo2)
+                float wobble = 0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * 3f * i / n); // whole cycles: loops clean
+                data[i] = (lo - lo2) * wobble * 1.6f;
+            }
+            // Crossfade the seam.
+            int fade = rate / 20;
+            for (int i = 0; i < fade; i++)
+            {
+                float k = i / (float)fade;
+                data[i] = data[i] * k + data[n - fade + i] * (1f - k);
+            }
+            var trimmed = new float[n - fade];
+            System.Array.Copy(data, trimmed, trimmed.Length);
+            var clip = AudioClip.Create("Wheeze", trimmed.Length, 1, rate, false);
+            clip.SetData(trimmed, 0);
+            return clip;
         }
 
         void Build()
