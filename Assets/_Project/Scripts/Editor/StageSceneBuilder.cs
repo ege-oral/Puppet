@@ -277,6 +277,23 @@ namespace Puppet.PrototypeEditor
             shop.stageCam = stageCam;
             shop.performance = perform;
 
+            // The office: Grimsby's memos (command words) + signing his papers (Signature).
+            var sigGo = new GameObject("Signature");
+            var signature = sigGo.AddComponent<SignatureGame>();
+            signature.keyboard = keyboard;
+            signature.canvasRoot = (RectTransform)canvas.transform;
+            var officeRoutine = new GameObject("Office Routine").AddComponent<OfficeRoutine>();
+            officeRoutine.game = balloonGame;
+            officeRoutine.signature = signature;
+            officeRoutine.walker = walker;
+            officeRoutine.edmund = rig;
+            officeRoutine.stageCam = stageCam;
+            officeRoutine.set = office;
+            officeRoutine.bubble = bubble;
+            officeRoutine.director = director;
+            officeRoutine.keyboardOwner = routine;
+            officeRoutine.canvasRoot = (RectTransform)canvas.transform;
+
             // The puppeteer's hand on Edmund's control bar, its shadow on the back wall.
             var hand = new GameObject("Puppeteer Hand").AddComponent<PuppeteerHand>();
             hand.rig = rig;
