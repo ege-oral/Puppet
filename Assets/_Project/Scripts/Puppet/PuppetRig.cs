@@ -79,11 +79,16 @@ namespace Puppet.Prototype
         Transform body, head, headTip, barRoot;
         float bounce, slump;
         float idle, stillFor, idleSeed, nextTug;
+        Vector3 headBase;
+        // Acting out a word (memo commands): a pose layer over the keys.
+        string action;
+        float actionT, actionDur;
         readonly float[] tug = new float[4];
 
         void Awake()
         {
             Build();
+            headBase = head.localPosition;
             idleSeed = Random.value * 100f; // NPC puppets don't sway in lockstep
             nextTug = Random.Range(idleTugInterval.x, idleTugInterval.y);
         }
@@ -130,6 +135,123 @@ namespace Puppet.Prototype
             slump = 1f;
         }
 
+        /// <summary>Act out a command word (OBEY, NOD, SMILE, BOW, SIT, QUIET, STAY, DANCE, JUMP...).
+        /// Overrides the key-driven pose for its duration. Returns how long it takes (seconds).</summary>
+        public float PlayAction(string word)
+        {
+            action = (word ?? "").Trim().ToUpperInvariant();
+            actionT = 0f;
+            actionDur = action switch
+            {
+                "OBEY" => 1.5f, "NOD" => 1.4f, "SMILE" => 1.5f, "BOW" => 1.9f, "SIT" => 2.1f,
+                "QUIET" => 1.7f, "STAY" => 1.7f, "DANCE" => 2.6f, "JUMP" => 1.4f, _ => 1.2f,
+            };
+            string face = action switch
+            {
+                "OBEY" or "STAY" => "Sad", "SMILE" => "Laughing", "QUIET" => "Worried", "DANCE" => "Happy",
+                "JUMP" => "Surprised", "BOW" or "NOD" or "SIT" => "Sad", _ => null,
+            };
+            if (face != null) SetFace(face);
+            return actionDur;
+        }
+
+        /// <summary>Seconds left of the word being acted out (0 = none).</summary>
+        public float ActionLeft => actionDur > 0f ? Mathf.Max(0f, actionDur - actionT) : 0f;
+
+        struct ActionPose
+        {
+            public float armL, armR, legL, legR;   // 0..1 lift, like the keys
+            public float bodyY, bodyRot, squash;  // squash > 0 = shorter
+            public float headY, headRot;
+            public float barY, barTilt, shakeX;
+            public float armRIn;                  // degrees the right arm swings inward, across him (salute, shush)
+        }
+
+        static float Plateau(float u, float rise = 0.25f, float fall = 0.75f) =>
+            Mathf.SmoothStep(0f, 1f, u / rise) * (1f - Mathf.SmoothStep(0f, 1f, (u - fall) / (1f - fall)));
+
+        ActionPose EvalAction(float t, float u)
+        {
+            var p = new ActionPose();
+            float b = Plateau(u);
+            switch (action)
+            {
+                case "OBEY": // snaps to attention and salutes, hand to his brow
+                    p.armRIn = 168f * Plateau(u, 0.12f, 0.85f);
+                    p.squash = -0.04f * b;  // stands tall
+                    p.bodyY = 0.04f * b - 0.08f * Mathf.Exp(-Mathf.Pow((u - 0.12f) * 18f, 2f)); // heel click
+                    p.barY = 0.15f * b;
+                    break;
+                case "NOD": // two nods on the head string
+                    float nod = Mathf.Max(0f, Mathf.Sin(u * Mathf.PI * 4f)) * Plateau(u, 0.1f, 0.9f);
+                    p.headY = -0.16f * nod;
+                    p.headRot = 4f * nod;
+                    p.bodyY = -0.02f * nod;
+                    break;
+                case "SMILE": // a big grin, arms open, little bounces
+                    p.armL = p.armR = 0.38f * b;
+                    p.bodyY = 0.1f * Mathf.Abs(Mathf.Sin(u * Mathf.PI * 3f)) * b;
+                    p.headRot = 6f * Mathf.Sin(u * Mathf.PI * 2f) * b;
+                    break;
+                case "BOW": // facing us: the head drops behind the collar, he folds a little
+                    p.headY = -0.38f * b;
+                    p.headRot = 0f;
+                    p.squash = 0.1f * b;
+                    p.bodyY = -0.08f * b;
+                    p.armL = p.armR = 0.05f;
+                    p.barY = -0.35f * b; // the hand lowers him
+                    break;
+                case "SIT": // plops down, legs splayed like a dropped marionette
+                    p.bodyY = -0.62f * b;
+                    p.legL = p.legR = 0.95f * b;
+                    p.armL = p.armR = 0.12f * b;
+                    p.squash = 0.04f * b;
+                    p.barY = -0.6f * b;
+                    p.headRot = -5f * b;
+                    break;
+                case "QUIET": // a finger to his lips, shrinking
+                    p.armRIn = 132f * b;
+                    p.squash = 0.07f * b;
+                    p.headRot = 9f * b;
+                    p.headY = -0.06f * b;
+                    p.barY = -0.15f * b;
+                    break;
+                case "STAY": // frozen stiff, trembling
+                    p.squash = -0.02f * b;
+                    p.shakeX = 0.012f * b * Mathf.Sin(t * 47f);
+                    break;
+                case "DANCE": // arms and legs alternate, hops, the bar swings
+                    float ph = t * Mathf.PI * 2f * 1.6f;
+                    float on = Plateau(u, 0.08f, 0.92f);
+                    p.armL = (0.55f + 0.35f * Mathf.Sin(ph)) * on;
+                    p.armR = (0.55f + 0.35f * Mathf.Sin(ph + Mathf.PI)) * on;
+                    p.legL = 0.45f * Mathf.Max(0f, Mathf.Sin(ph)) * on;
+                    p.legR = 0.45f * Mathf.Max(0f, Mathf.Sin(ph + Mathf.PI)) * on;
+                    p.bodyY = 0.12f * Mathf.Abs(Mathf.Sin(ph)) * on;
+                    p.bodyRot = 7f * Mathf.Sin(ph * 0.5f) * on;
+                    p.barTilt = 9f * Mathf.Sin(ph * 0.5f) * on;
+                    break;
+                case "JUMP": // crouch, yanked up, legs tucked, land
+                    if (u < 0.25f) { float c = Mathf.SmoothStep(0f, 1f, u / 0.25f); p.bodyY = -0.2f * c; p.squash = 0.1f * c; p.armL = p.armR = 0.1f * c; }
+                    else if (u < 0.72f)
+                    {
+                        float a = (u - 0.25f) / 0.47f;
+                        p.bodyY = Mathf.Sin(a * Mathf.PI) * 0.95f;
+                        p.legL = p.legR = 0.6f * Mathf.Sin(a * Mathf.PI);
+                        p.armL = p.armR = 0.9f * Mathf.Sin(a * Mathf.PI);
+                        p.squash = -0.05f * Mathf.Sin(a * Mathf.PI);
+                        p.barY = Mathf.Sin(a * Mathf.PI) * 0.95f;
+                    }
+                    else { float l = 1f - (u - 0.72f) / 0.28f; p.bodyY = -0.14f * l; p.squash = 0.08f * l; }
+                    break;
+                default: // any other word: a willing little hop
+                    p.bodyY = 0.15f * Mathf.Sin(u * Mathf.PI);
+                    p.armL = p.armR = 0.3f * Mathf.Sin(u * Mathf.PI);
+                    break;
+            }
+            return p;
+        }
+
         /// <summary>String anchor (0-3 limbs, 4 head): a drawn hand can take them onto its own bar.</summary>
         public Transform Anchor(int i) => anchors[i];
 
@@ -165,8 +287,22 @@ namespace Puppet.Prototype
                     if (kb[key].isPressed && KeyLayout.TryGetLimb(key, out var limb))
                         pressed[(int)limb]++;
 
+            // Acting out a word: blends in and out quickly, and rules the pose meanwhile.
+            float aw = 0f;
+            var pose = new ActionPose();
+            if (actionDur > 0f)
+            {
+                actionT += dt;
+                if (actionT >= actionDur) actionDur = 0f;
+                else
+                {
+                    aw = Mathf.Clamp01(Mathf.Min(actionT, actionDur - actionT) / 0.12f);
+                    pose = EvalAction(actionT, actionT / actionDur);
+                }
+            }
+
             // Idle: fades in after a moment of standing still with no keys down.
-            bool anyKey = pressed[0] + pressed[1] + pressed[2] + pressed[3] > 0;
+            bool anyKey = pressed[0] + pressed[1] + pressed[2] + pressed[3] > 0 || aw > 0f;
             bool still = idleMotion && walk < 0.05f && !anyKey && !fullyFree;
             stillFor = still ? stillFor + dt : 0f;
             idle = Mathf.MoveTowards(idle, stillFor > idleDelay ? 1f : 0f, dt * (stillFor > idleDelay ? 1.2f : 4f));
@@ -202,13 +338,19 @@ namespace Puppet.Prototype
                 if (freeLimb[i]) target = 0.35f + 0.3f * Mathf.Sin(danceBeat * Mathf.PI + i * 1.7f);
                 // Idle tug: a quick lift that drops back (sin bump over the tug's life).
                 else target = Mathf.Max(target, idle * Mathf.Sin(tug[i] * Mathf.PI) * 0.12f);
-                amount[i] = Mathf.Lerp(amount[i], target, k);
+                if (aw > 0f)
+                {
+                    float act = i switch { 0 => pose.armL, 1 => pose.armR, 2 => pose.legL, _ => pose.legR };
+                    target = Mathf.Lerp(target, act, aw);
+                }
+                amount[i] = Mathf.Lerp(amount[i], target, aw > 0f ? 1f - Mathf.Exp(-response * 1.6f * dt) : k);
 
                 bool isLeft = i == (int)Limb.LeftArm || i == (int)Limb.LeftLeg;
                 bool isArm = i == (int)Limb.LeftArm || i == (int)Limb.RightArm;
                 float angle = (isArm ? armRaiseAngle : legRaiseAngle) * amount[i] * (isLeft ? -1f : 1f);
                 // Dangling limbs swing loosely, each a little behind the body.
                 angle += idle * (isArm ? idleArmSwing : idleLegSwing) * Mathf.Sin(it * 0.9f - 1.2f - i * 0.35f + (isLeft ? 0f : 0.5f));
+                if (i == (int)Limb.RightArm) angle -= aw * pose.armRIn; // inward = toward his face
                 pivots[i].localRotation = Quaternion.Euler(0f, 0f, angle);
             }
 
@@ -227,18 +369,20 @@ namespace Puppet.Prototype
             // Idle: hangs from the head string, so it swings around the neck, not the feet; a slow breath
             // lifts it a hair (the hand's arm rising and settling).
             float breath = idle * (Mathf.Sin(it * 1.6f) * 0.5f + 0.5f) * 0.035f;
-            var hang = new Vector3(0f, head.localPosition.y, 0f);
-            var swayRot = Quaternion.Euler(0f, 0f, idle * idleSway * swingLag);
+            var hang = new Vector3(0f, headBase.y, 0f);
+            var swayRot = Quaternion.Euler(0f, 0f, idle * idleSway * swingLag + aw * pose.bodyRot);
             body.localRotation = swayRot;
-            body.localPosition = new Vector3(0f, bob + hop + bounce * 0.25f - slump * 0.3f + breath, 0f) + (hang - swayRot * hang);
+            body.localPosition = new Vector3(aw * pose.shakeX, bob + hop + bounce * 0.25f - slump * 0.3f + breath + aw * pose.bodyY, 0f) + (hang - swayRot * hang);
+            body.localScale = new Vector3(1f + aw * pose.squash * 0.3f, 1f - aw * pose.squash, 1f); // squash from the feet
             // Flat sprites tilt on Z; the 3D placeholder nods on X. Idle: the head lolls a little on its string.
-            float loll = idle * 3f * Mathf.Sin(it * 0.55f + 2f);
+            float loll = idle * 3f * Mathf.Sin(it * 0.55f + 2f) + aw * pose.headRot;
             head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f + loll) : Quaternion.Euler(slump * 30f, 0f, loll);
+            head.localPosition = headBase + new Vector3(0f, aw * pose.headY, 0f);
 
-            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 3f * swing;
+            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 3f * swing + aw * pose.barTilt;
             barRoot.localRotation = Quaternion.Euler(0f, barSpin, tilt);
             if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
-            barRoot.localPosition = new Vector3(idle * 0.06f * swing, 6.5f + bob * 0.5f + bounce * 0.15f + barLift + breath * 1.5f, 0f);
+            barRoot.localPosition = new Vector3(idle * 0.06f * swing, 6.5f + bob * 0.5f + bounce * 0.15f + barLift + breath * 1.5f + aw * pose.barY, 0f);
         }
 
         void LateUpdate()

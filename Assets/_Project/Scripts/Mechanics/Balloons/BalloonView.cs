@@ -25,6 +25,8 @@ namespace Puppet.Prototype
         [Header("Layout (1920x1080 reference)")]
         public Vector2 rowCenter = new(0f, 235f);
         public float spacing = 200f;
+        [Tooltip("Whole words (memos) are centred on this x (canvas px), left of Edmund so they don't cover him acting.")]
+        public float wordCenterX = -180f;
         public float capWidth = 190f;
 
         static readonly Color Cream = new(0.97f, 0.9f, 0.78f);
@@ -73,6 +75,7 @@ namespace Puppet.Prototype
         Font font;
         Sprite circle;
         RectTransform rowRoot, meterRoot;
+        bool wordLayout; // the last task was a whole word (kept while its caps fly off after the task ends)
         Text headerText, statsText, snapText;
         float hintTimer;
 
@@ -171,6 +174,7 @@ namespace Puppet.Prototype
             if (!completed) shineStart = -1f;
             lastPhase = phaseNow;
             int heldOrder = 0;
+            if (game.CurrentTask != null) wordLayout = game.CurrentTask.allAtOnce;
 
             for (int i = 0; i < slots.Count; i++)
             {
@@ -205,6 +209,9 @@ namespace Puppet.Prototype
                 if (b != null) SetArt(s, b.key, pressedArt);
 
                 Vector2 target = new((i - game.LayoutIndex) * spacing, 0f);
+                // A whole word shows at once: centre it (off to the left), not trailing to the right over Edmund.
+                if (wordLayout)
+                    target = new Vector2(wordCenterX - rowCenter.x + (i - (game.Balloons.Count - 1) * 0.5f) * spacing, 0f);
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 

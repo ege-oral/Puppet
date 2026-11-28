@@ -106,6 +106,7 @@ namespace Puppet.Apartment
         Task current;
         int wordIndex, docIndex;
         readonly List<TaskSpec> wordSpecs = new();
+        readonly List<string> wordTexts = new();
         Transform grimsby;
         SpriteRenderer typeGlow, signGlow, cabinetGlow, computerGlow, exitGlow;
         bool upWasDown, escWasDown, shownByMe, opening;
@@ -120,6 +121,7 @@ namespace Puppet.Apartment
         void Start()
         {
             game.TaskSucceeded += OnWordDone;
+            game.SequenceCompleted += OnWordTyped;
             signature.Signed += OnSigned;
             signature.Blotted += OnBlotted;
             if (simon != null)
@@ -145,7 +147,7 @@ namespace Puppet.Apartment
 
         void OnDestroy()
         {
-            if (game != null) game.TaskSucceeded -= OnWordDone;
+            if (game != null) { game.TaskSucceeded -= OnWordDone; game.SequenceCompleted -= OnWordTyped; }
             if (signature != null) { signature.Signed -= OnSigned; signature.Blotted -= OnBlotted; }
             if (director != null) director.NewDay -= OnNewDay;
         }
@@ -163,8 +165,10 @@ namespace Puppet.Apartment
         {
             var words = Day <= 1 ? memoWordsDay1 : Day == 2 ? memoWordsDay2 : memoWordsDay3;
             wordSpecs.Clear();
+            wordTexts.Clear();
             foreach (var w in words)
             {
+                wordTexts.Add(w);
                 var keys = new string[w.Length];
                 for (int i = 0; i < w.Length; i++) keys[i] = w[i].ToString();
                 wordSpecs.Add(new TaskSpec { name = "Memo " + w, keys = keys, length = w.Length, allAtOnce = true,
@@ -253,7 +257,13 @@ namespace Puppet.Apartment
         {
             yield return new WaitForSeconds(stageCam.BlendTime * startAtBlend);
             if (current != t) yield break;
-            if (t == Task.Typing) game.RunTask(wordSpecs[wordIndex]);
+            if (t == Task.Typing)
+            {
+                // The word's timer runs on the beat: make sure the beat is going (it isn't yet if no key
+                // has been pressed today, e.g. straight into the office), or the caps sit tiny and never grow.
+                game.EnsureMusic();
+                game.RunTask(wordSpecs[wordIndex]);
+            }
             else BeginSignature();
         }
 
@@ -290,9 +300,17 @@ namespace Puppet.Apartment
             Finish();
         }
 
+        // The moment the whole word is held: Edmund does what it says (the pose overrides the keys).
+        void OnWordTyped()
+        {
+            if (current != Task.Typing || wordIndex >= wordTexts.Count || game.CurrentTask != wordSpecs[wordIndex]) return;
+            edmund.PlayAction(wordTexts[wordIndex]);
+        }
+
         IEnumerator NextWord()
         {
-            yield return new WaitForSeconds(0.35f);
+            // Let him finish acting the last word out before the next memo comes in.
+            yield return new WaitForSeconds(Mathf.Max(0.35f, edmund.ActionLeft + 0.15f));
             if (current == Task.Typing && wordIndex < wordSpecs.Count) game.RunTask(wordSpecs[wordIndex]);
         }
 
