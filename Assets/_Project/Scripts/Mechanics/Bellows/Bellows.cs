@@ -21,25 +21,27 @@ namespace Puppet.Prototype
 
         [Header("Feel")]
         [Tooltip("Beats to squeeze shut, and the same to open again.")]
-        public float beatsPerStroke = 2f;
+        public float beatsPerStroke = 3f; // slower pumping: easier to do alongside the letters
         [Tooltip("How far off (0..1 of the stroke) still counts as partly right.")]
-        public float tolerance = 0.3f;
+        public float tolerance = 0.45f;
         [Tooltip("Seconds stuck at an end (no air moving) before the notes start to choke. Covers a clean turn.")]
-        public float chokeGrace = 0.12f;
+        public float chokeGrace = 0.5f;
         [Range(0f, 1f)] public float wheezeVolume = 0.22f;
 
         [Header("Losing (like a pop)")]
         [Tooltip("Off = the bellows can only thin the music, never fail the phrase.")]
         public bool canFail = true;
         [Tooltip("Beats of choking / being way off before the bellows burst.")]
-        public float burstBeats = 2.5f;
+        public float burstBeats = 5f;
         [Tooltip("Below this accuracy counts as way off (strains like choking).")]
-        [Range(0f, 1f)] public float strainBelowAccuracy = 0.25f;
+        [Range(0f, 1f)] public float strainBelowAccuracy = 0.12f;
+        [Tooltip("How much faster strain eases off than it builds, while playing well.")]
+        public float recoverRate = 3f;
         [Tooltip("Beats after Begin before strain can build (time to find the rhythm).")]
-        public float graceBeats = 4f;
+        public float graceBeats = 6f;
 
         [Header("Widget (canvas px)")]
-        public Vector2 widgetPos = new(-700f, 120f);
+        public Vector2 widgetPos = new(-640f, 190f);
 
         public bool Running { get; private set; }
         /// <summary>0 = wide open, 1 = squeezed shut.</summary>
@@ -75,13 +77,16 @@ namespace Puppet.Prototype
 
         const float OpenWidth = 300f, ClosedWidth = 90f, Height = 150f, EndWidth = 56f;
 
+        [Tooltip("Gap between the bellows and the cream target outline, on each side (canvas px).")]
+        public float ghostPadding = 30f;
+
         [Header("Drawn accordion (Ege's Prop_Accordion)")]
         [Tooltip("Empty = the box-drawn gauge. The drawing is cut in three: left end, bellows, right end.")]
         public Sprite accordionArt;
         [Tooltip("Where the bellows start / end in the drawing (0..1 of its width).")]
         [Range(0f, 1f)] public float bellowsFrom = 0.38f, bellowsTo = 0.815f;
         [Tooltip("Height of the drawn gauge (canvas px).")]
-        public float artHeight = 230f;
+        public float artHeight = 200f;
         [Tooltip("Bellows width open / squeezed shut, as a share of their drawn width.")]
         public float artOpen = 1.35f, artClosed = 0.45f;
         [Tooltip("Tint of the bellows when the timing is off / when they strain.")]
@@ -161,7 +166,7 @@ namespace Puppet.Prototype
                 if (canFail && strainArmed && graceLeft <= 0f)
                 {
                     float fill = dt / Mathf.Max(0.1f, burstBeats * spb);
-                    Strain = Mathf.Clamp01(Strain + (straining ? fill : -2f * fill));
+                    Strain = Mathf.Clamp01(Strain + (straining ? fill : -recoverRate * fill));
                     if (Strain >= 1f)
                     {
                         Strain = 0f;
@@ -182,7 +187,13 @@ namespace Puppet.Prototype
             float w = Mathf.Lerp(openW, closedW, Position);
             float gw = Mathf.Lerp(openW, closedW, Target);
             bellowsBody.sizeDelta = new Vector2(w, h);
-            ghost.sizeDelta = new Vector2(gw + 16f, h + 16f);
+            if (drawn)
+            {
+                // Around the whole accordion at its target width (both ends included), centred on it.
+                ghost.sizeDelta = new Vector2(endLW + gw + endRW + ghostPadding * 2f, h + ghostPadding * 2f);
+                ghost.anchoredPosition = new Vector2((endRW - endLW) * 0.5f, 0f);
+            }
+            else ghost.sizeDelta = new Vector2(gw + ghostPadding * 2f, h + ghostPadding * 2f);
             leftEnd.anchoredPosition = new Vector2(-w * 0.5f - endLW * 0.5f, 0f);
             rightEnd.anchoredPosition = new Vector2(w * 0.5f + endRW * 0.5f, 0f);
             if (!drawn)
@@ -337,7 +348,7 @@ namespace Puppet.Prototype
         static Sprite RoundedFrame()
         {
             if (frame != null) return frame;
-            const int n = 64, r = 16, t = 5;
+            const int n = 64, r = 16, t = 8; // line thickness (px)
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)

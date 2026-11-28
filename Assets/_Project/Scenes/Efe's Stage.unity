@@ -30684,15 +30684,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Puppet.Prototype.Bellows
   clock: {fileID: 1191702594}
   canvasRoot: {fileID: 622588169}
-  beatsPerStroke: 2
-  tolerance: 0.3
-  chokeGrace: 0.12
+  beatsPerStroke: 3
+  tolerance: 0.45
+  chokeGrace: 0.5
   wheezeVolume: 0.22
   canFail: 1
-  burstBeats: 2.5
-  strainBelowAccuracy: 0.25
-  graceBeats: 4
-  widgetPos: {x: -700, y: 120}
+  burstBeats: 5
+  strainBelowAccuracy: 0.12
+  recoverRate: 3
+  graceBeats: 6
+  widgetPos: {x: -640, y: 190}
+  ghostPadding: 30
   accordionArt: {fileID: 21300000, guid: 47db6cc1b8bf49789be64a046e0794c7, type: 3}
   bellowsFrom: 0.38
   bellowsTo: 0.815
