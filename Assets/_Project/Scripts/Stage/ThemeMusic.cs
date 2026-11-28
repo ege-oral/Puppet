@@ -54,6 +54,7 @@ namespace Puppet.Apartment
             level = Mathf.MoveTowards(level, target, dt / Mathf.Max(0.05f, fade));
             float intro = fadeInAtStart > 0f ? Mathf.Clamp01((Time.unscaledTime - started) / fadeInAtStart) : 1f;
             src.volume = volume * level * intro;
+            src.mute = MusicSettings.Muted; // main menu's music switch
         }
     }
 }

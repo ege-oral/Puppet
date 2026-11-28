@@ -1,0 +1,156 @@
+using System.Collections;
+using Puppet.Apartment;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Puppet.Menu
+{
+    /// <summary>
+    /// The opening of the show: two velvet curtains swing shut over the main menu, the stage
+    /// scene loads behind them, and they draw open onto Day 1's card (which holds its full time
+    /// once they're open). Lives across the scene load, then removes itself.
+    /// Curtain art is optional: empty = a procedural ink-hatched velvet placeholder.
+    /// </summary>
+    public class CurtainTransition : MonoBehaviour
+    {
+        [Tooltip("Left curtain panel. Empty = placeholder velvet.")]
+        public Sprite leftCurtain;
+        [Tooltip("Right curtain panel. Empty = the left one mirrored.")]
+        public Sprite rightCurtain;
+        public float closeSeconds = 0.9f;
+        public float pauseSeconds = 0.35f;
+        public float openSeconds = 1.4f;
+
+        static readonly Color Velvet = new(0.6f, 0.15f, 0.11f);
+
+        RectTransform left, right;
+        float halfW;
+
+        /// <summary>Close the curtains, load <paramref name="scene"/>, open them. <paramref name="onClosed"/> runs when the screen is covered.</summary>
+        public static CurtainTransition Play(string scene, Sprite leftArt, Sprite rightArt, System.Action onClosed = null)
+        {
+            var go = new GameObject("Curtain Transition");
+            DontDestroyOnLoad(go);
+            var c = go.AddComponent<CurtainTransition>();
+            c.leftCurtain = leftArt;
+            c.rightCurtain = rightArt;
+            c.Build();
+            c.StartCoroutine(c.Run(scene, onClosed));
+            return c;
+        }
+
+        void Build()
+        {
+            var canvas = gameObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 1000; // above the menu, the day card and the HUD
+            var scaler = gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            gameObject.AddComponent<GraphicRaycaster>(); // swallows clicks while the curtains move
+
+            // Each panel is a little over half the screen wide so they overlap in the middle,
+            // and a little taller than the screen so the swing never shows a gap.
+            halfW = 1920f * 0.5f;
+            // No right-hand art = the left one mirrored.
+            var leftArt = leftCurtain != null ? leftCurtain : MakeVelvet();
+            left = Panel("Left Curtain", leftArt, 0f, false);
+            right = Panel("Right Curtain", rightCurtain != null ? rightCurtain : leftArt, 1f, rightCurtain == null);
+            SetOpen(1f);
+        }
+
+        RectTransform Panel(string name, Sprite sprite, float side, bool mirror)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(side, 0.5f);
+            // Pivot on the outer edge (a mirrored panel's outer edge is its local left).
+            rt.pivot = new Vector2(mirror ? 1f - side : side, 0.5f);
+            rt.sizeDelta = new Vector2(halfW + 60f, 1080f * 1.1f);
+            if (mirror) rt.localScale = new Vector3(-1f, 1f, 1f);
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            return rt;
+        }
+
+        IEnumerator Run(string scene, System.Action onClosed)
+        {
+            // Swing shut: ease in, so they meet with a soft thump.
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / closeSeconds)
+            {
+                SetOpen(1f - EaseInOut(t));
+                yield return null;
+            }
+            SetOpen(0f);
+            onClosed?.Invoke();
+
+            // Day 1's card waits behind the curtains and holds its full time after they open.
+            DayCard.OpeningHold = pauseSeconds + openSeconds;
+            var load = SceneManager.LoadSceneAsync(scene);
+            while (load != null && !load.isDone) yield return null;
+            yield return null; // let the first frame's hitches pass behind the curtains
+            yield return new WaitForSecondsRealtime(pauseSeconds);
+
+            // Draw open, with a little sway as the velvet settles.
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / openSeconds)
+            {
+                SetOpen(EaseInOut(t), Mathf.Sin(t * Mathf.PI) * 2.5f);
+                yield return null;
+            }
+            SetOpen(1f);
+            Destroy(gameObject);
+        }
+
+        /// <summary>0 = shut (meeting in the middle), 1 = drawn fully off screen.</summary>
+        void SetOpen(float open, float swayDeg = 0f)
+        {
+            float x = Mathf.Lerp(0f, halfW + 80f, open);
+            left.anchoredPosition = new Vector2(-x, 0f);
+            right.anchoredPosition = new Vector2(x, 0f);
+            left.localRotation = Quaternion.Euler(0f, 0f, -swayDeg);
+            right.localRotation = Quaternion.Euler(0f, 0f, swayDeg);
+        }
+
+        static float EaseInOut(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
+
+        /// <summary>Placeholder left panel: rust-red velvet folds, cross-hatched in the creases,
+        /// an ink edge and a brass fringe along the bottom.</summary>
+        static Sprite MakeVelvet()
+        {
+            const int w = 512, h = 600;
+            var px = new Color32[w * h];
+            Color ink = InkArt.Ink, brass = InkArt.Brass;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // Folds: vertical waves, gathered a little tighter toward the top.
+                float u = x / (float)w;
+                float gather = 1f + 0.35f * (y / (float)h);
+                float fold = Mathf.Sin(u * Mathf.PI * 2f * 7f * gather + Mathf.PerlinNoise(u * 3f, y * 0.004f) * 2f);
+                float shade = 0.5f + 0.5f * fold;                       // 0 = deep crease, 1 = lit ridge
+                Color c = Color.Lerp(Velvet * 0.55f, Velvet * 1.15f, shade);
+                c.a = 1f;
+                // Hatching in the creases (two directions where it's darkest).
+                if (shade < 0.38f && ((x + y) % 7) < 1) c = Color.Lerp(c, ink, 0.6f);
+                if (shade < 0.18f && ((x - y + 1000) % 7) < 1) c = Color.Lerp(c, ink, 0.6f);
+                // Crease lines.
+                if (Mathf.Abs(fold + 0.92f) < 0.05f) c = Color.Lerp(c, ink, 0.7f);
+                // Brass fringe at the bottom, ink line above it.
+                if (y < 26) c = ((x / 6) % 2 == 0) ? brass : Color.Lerp(brass, ink, 0.35f);
+                else if (y < 32) c = ink;
+                // Ink edge on the inner (right) side, where the two curtains meet.
+                if (x > w - 7) c = ink;
+                // Paper grain.
+                float g = (Mathf.PerlinNoise(x * 0.25f, y * 0.25f) - 0.5f) * 0.05f;
+                px[y * w + x] = new Color(c.r + g, c.g + g, c.b + g, 1f);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+    }
+}

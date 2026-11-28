@@ -21,6 +21,13 @@ namespace Puppet.Apartment
         Image image;
         Coroutine running;
 
+        /// <summary>Extra seconds the opening card holds (set by the main menu's curtain opening,
+        /// so Day 1's card gets its full time once the curtains are open). Used once.</summary>
+        public static float OpeningHold;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => OpeningHold = 0f;
+
         void Awake()
         {
             image = GetComponent<Image>();
@@ -58,7 +65,9 @@ namespace Puppet.Apartment
             if (!instant)
                 for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / fadeIn) { SetAlpha(t); yield return null; }
             SetAlpha(1f);
-            yield return new WaitForSecondsRealtime(hold);
+            float extra = instant ? OpeningHold : 0f;
+            if (instant) OpeningHold = 0f;
+            yield return new WaitForSecondsRealtime(hold + extra);
             for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / fadeOut) { SetAlpha(1f - t); yield return null; }
             SetAlpha(0f);
             image.enabled = false;

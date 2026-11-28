@@ -1,0 +1,377 @@
+using System.Collections;
+using Puppet.Apartment;
+using Puppet.Prototype;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Puppet.Menu
+{
+    /// <summary>
+    /// The title screen (its own scene, build index 0): the title hangs on its strings over a
+    /// spotlit black stage, with a Start button and a music on/off switch.
+    /// Start fades to black and loads the stage, which opens on Day 1's card (also on black).
+    /// Builds its UI at runtime. Every art slot is optional: empty = an ink-style placeholder,
+    /// so drawn art can be dropped in through the Inspector later without touching code.
+    /// Keys: Enter/Space = Start, M = music on/off.
+    /// </summary>
+    public class MainMenu : MonoBehaviour
+    {
+        [Header("Game")]
+        [Tooltip("Scene loaded by Start (must be in Build Settings).")]
+        public string gameScene = "Efe's Stage";
+
+        [Header("Art (all optional; empty = placeholder)")]
+        [Tooltip("Full-screen backdrop, 1920x1080. Empty = black stage with a spotlight.")]
+        public Sprite backdrop;
+        [Tooltip("Title logo sign, transparent PNG. Empty = 'Puppet' in Pirata One.")]
+        public Sprite titleLogo;
+        [Tooltip("Button frame (Assets/_Game/Art/UI/UI_Button).")]
+        public Sprite buttonSprite;
+        [Tooltip("Button frame while pressed (UI_ButtonPressed).")]
+        public Sprite buttonPressedSprite;
+        [Tooltip("Icon on the music button when music is on. Empty = text only.")]
+        public Sprite musicOnIcon;
+        [Tooltip("Icon on the music button when music is off.")]
+        public Sprite musicOffIcon;
+        [Tooltip("Curtain that closes over the menu and opens onto the game. Empty = placeholder velvet.")]
+        public Sprite curtainLeft;
+        [Tooltip("Right curtain. Empty = the left one mirrored.")]
+        public Sprite curtainRight;
+        [Tooltip("Empty = Resources/Fonts/PirataOne-Regular.")]
+        public Font font;
+
+        [Header("Words")]
+        public string title = "Puppet";
+        public string startLabel = "Start";
+        public string musicOnLabel = "Music: On";
+        public string musicOffLabel = "Music: Off";
+
+        [Header("Music")]
+        [Tooltip("Plays under the menu (respects the music switch). Empty = silent menu.")]
+        public AudioClip menuMusic;
+        [Range(0f, 1f)] public float menuMusicVolume = 0.5f;
+
+        [Header("Feel")]
+        public float fadeInSeconds = 0.8f;
+        public float fadeOutSeconds = 0.7f;
+        [Tooltip("Start closes the curtains over the menu and opens them onto the game. Off = fade to black.")]
+        public bool curtainOpening = true;
+        [Tooltip("How far the title sways on its strings (degrees).")]
+        public float titleSway = 1.5f;
+
+        const float TitleTop = 400f; // canvas px above centre
+
+        Canvas canvas;
+        RectTransform titleRt, startRt, musicRt;
+        Image fade, musicIcon;
+        Text musicText;
+        Button startButton, musicButton;
+        AudioSource music;
+        bool starting;
+        float shown;
+
+        static Color Ink => InkArt.Ink;
+        static Color Cream => InkArt.Cream;
+
+        void Awake()
+        {
+            if (font == null)
+                font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Time.timeScale = 1f;
+            Build();
+            MusicSettings.Changed += OnMusicChanged;
+            RefreshMusic();
+        }
+
+        void OnDestroy() => MusicSettings.Changed -= OnMusicChanged;
+
+        void Start()
+        {
+            if (menuMusic != null)
+            {
+                music = gameObject.AddComponent<AudioSource>();
+                music.clip = menuMusic;
+                music.loop = true;
+                music.playOnAwake = false;
+                music.spatialBlend = 0f;
+                music.volume = 0f;
+                music.mute = MusicSettings.Muted;
+                music.Play();
+            }
+            EventSystem.current?.SetSelectedGameObject(startButton.gameObject);
+        }
+
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            float now = Time.unscaledTime;
+
+            // Fade in from black (the same black the day cards hang on).
+            if (!starting)
+            {
+                shown = Mathf.MoveTowards(shown, 1f, dt / Mathf.Max(0.05f, fadeInSeconds));
+                SetFade(1f - shown);
+                if (music != null) music.volume = menuMusicVolume * shown;
+            }
+
+            // The title hangs on strings: a slow sway, and a little bob.
+            if (titleRt != null)
+            {
+                titleRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * titleSway);
+                titleRt.anchoredPosition = new Vector2(0f, TitleTop + Mathf.Sin(now * 1.3f) * 6f);
+            }
+
+            // Hovered / selected button leans in a little.
+            Pop(startRt, startButton, dt);
+            Pop(musicRt, musicButton, dt);
+
+            var kb = Keyboard.current;
+            if (kb == null || starting) return;
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                StartGame();
+            else if (kb.mKey.wasPressedThisFrame)
+                ToggleMusic();
+        }
+
+        // ---------- Actions ----------
+
+        public void StartGame()
+        {
+            if (starting) return;
+            starting = true;
+            startButton.interactable = false;
+            musicButton.interactable = false;
+            if (curtainOpening) StartCoroutine(CurtainsAndLoad());
+            else StartCoroutine(FadeAndLoad());
+        }
+
+        IEnumerator CurtainsAndLoad()
+        {
+            bool closed = false;
+            CurtainTransition.Play(gameScene, curtainLeft, curtainRight, () => closed = true);
+            // The menu music bows out while the curtains swing shut; the stage's theme takes over.
+            float vol = music != null ? music.volume : 0f;
+            for (float t = 0f; !closed; t += Time.unscaledDeltaTime / 0.9f)
+            {
+                if (music != null) music.volume = vol * (1f - Mathf.Clamp01(t));
+                yield return null;
+            }
+            if (music != null) music.Stop();
+        }
+
+        public void ToggleMusic() => MusicSettings.Toggle();
+
+        IEnumerator FadeAndLoad()
+        {
+            float from = 1f - shown;
+            float vol = music != null ? music.volume : 0f;
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / Mathf.Max(0.05f, fadeOutSeconds))
+            {
+                SetFade(Mathf.Lerp(from, 1f, t));
+                if (music != null) music.volume = vol * (1f - t);
+                yield return null;
+            }
+            SetFade(1f);
+            if (music != null) music.Stop();
+            SceneManager.LoadScene(gameScene);
+        }
+
+        void OnMusicChanged(bool muted) => RefreshMusic();
+
+        void RefreshMusic()
+        {
+            bool muted = MusicSettings.Muted;
+            if (music != null) music.mute = muted;
+            if (musicText != null) musicText.text = muted ? musicOffLabel : musicOnLabel;
+            if (musicIcon != null)
+            {
+                var icon = muted ? musicOffIcon : musicOnIcon;
+                musicIcon.sprite = icon;
+                musicIcon.enabled = icon != null;
+                // Text sits beside the icon when there is one, centred otherwise.
+                var trt = musicText.rectTransform;
+                trt.offsetMin = new Vector2(icon != null ? 95f : 20f, trt.offsetMin.y);
+            }
+        }
+
+        // ---------- UI ----------
+
+        void Build()
+        {
+            var go = new GameObject("Menu Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(transform, false);
+            canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            var root = (RectTransform)go.transform;
+
+            if (EventSystem.current == null && FindAnyObjectByType<EventSystem>() == null)
+                new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            // Backdrop.
+            var back = NewImage("Backdrop", root, backdrop, Color.black);
+            Stretch(back.rectTransform);
+            if (backdrop != null) { back.color = Color.white; back.preserveAspect = false; }
+            else
+            {
+                // Placeholder: a warm spotlight on the black stage, and a strip of stage floor.
+                var spot = NewImage("Spotlight", root, InkArt.Glow(), new Color(InkArt.Brass.r, InkArt.Brass.g, InkArt.Brass.b, 0.35f));
+                spot.rectTransform.sizeDelta = new Vector2(1500f, 1100f);
+                spot.rectTransform.anchoredPosition = new Vector2(0f, 60f);
+                var floor = NewImage("Stage Floor", root, InkArt.Box(19.6f, 1.6f, InkArt.DarkWood, hatch: 0.6f, radius: 0.02f), Color.white);
+                var frt = floor.rectTransform;
+                frt.anchorMin = new Vector2(0.5f, 0f); frt.anchorMax = new Vector2(0.5f, 0f);
+                frt.pivot = new Vector2(0.5f, 0f);
+                frt.sizeDelta = new Vector2(1960f, 160f);
+                frt.anchoredPosition = new Vector2(0f, -20f);
+            }
+
+            // Title: a sign hanging on two strings from the fly space.
+            var titleGo = new GameObject("Title", typeof(RectTransform));
+            titleRt = (RectTransform)titleGo.transform;
+            titleRt.SetParent(root, false);
+            titleRt.pivot = new Vector2(0.5f, 1f); // swings from the top, where the strings are tied
+            titleRt.sizeDelta = new Vector2(1100f, 440f);
+            titleRt.anchoredPosition = new Vector2(0f, TitleTop);
+            if (titleLogo != null)
+            {
+                var img = NewImage("Logo", titleRt, titleLogo, Color.white);
+                Stretch(img.rectTransform);
+                img.preserveAspect = true;
+            }
+            else
+            {
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    var str = NewImage("String", titleRt, InkArt.Pixel(), Ink);
+                    var srt = str.rectTransform;
+                    srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f);
+                    srt.pivot = new Vector2(0.5f, 0f);
+                    srt.sizeDelta = new Vector2(4f, 600f);
+                    srt.anchoredPosition = new Vector2(i * 300f, -60f);
+                }
+                var sign = NewImage("Sign", titleRt, InkArt.Box(9.4f, 3.2f, InkArt.Paper, hatch: 0.22f, radius: 0.3f, ink: 0.09f), Color.white);
+                sign.rectTransform.sizeDelta = new Vector2(940f, 320f);
+                var label = NewText("Title Text", sign.rectTransform, title, 210, Ink);
+                Stretch(label.rectTransform);
+                label.rectTransform.offsetMin = new Vector2(0f, 20f);
+            }
+
+            // Buttons, stacked under the title.
+            startButton = NewButton("Start Button", root, startLabel, new Vector2(0f, -170f), new Vector2(440f, 165f), 92, out startRt, out _);
+            startButton.onClick.AddListener(StartGame);
+            musicButton = NewButton("Music Button", root, musicOnLabel, new Vector2(0f, -340f), new Vector2(380f, 142f), 64, out musicRt, out musicText);
+            musicButton.onClick.AddListener(ToggleMusic);
+            musicIcon = NewImage("Music Icon", musicRt, null, Color.white);
+            var irt = musicIcon.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
+            irt.sizeDelta = new Vector2(78f, 78f);
+            irt.anchoredPosition = new Vector2(80f, 4f);
+            musicIcon.preserveAspect = true;
+            musicIcon.raycastTarget = false;
+
+            var nav = startButton.navigation; nav.mode = Navigation.Mode.Vertical; startButton.navigation = nav;
+            nav = musicButton.navigation; nav.mode = Navigation.Mode.Vertical; musicButton.navigation = nav;
+
+            // Black on top, for fading in and out.
+            fade = NewImage("Fade", root, null, Color.black);
+            Stretch(fade.rectTransform);
+            fade.raycastTarget = false;
+            SetFade(1f);
+        }
+
+        Button NewButton(string name, RectTransform parent, string label, Vector2 pos, Vector2 size, int fontSize,
+                         out RectTransform rt, out Text text)
+        {
+            var bg = buttonSprite != null
+                ? NewImage(name, parent, buttonSprite, Color.white)
+                : NewImage(name, parent, InkArt.Box(size.x / 100f, size.y / 100f, InkArt.Brass, hatch: 0.22f, radius: 0.35f, ink: 0.08f), Color.white);
+            rt = bg.rectTransform;
+            rt.sizeDelta = size;
+            rt.anchoredPosition = pos;
+            var button = bg.gameObject.AddComponent<Button>();
+            button.targetGraphic = bg;
+            if (buttonSprite != null && buttonPressedSprite != null)
+            {
+                button.transition = Selectable.Transition.SpriteSwap;
+                button.spriteState = new SpriteState { pressedSprite = buttonPressedSprite };
+            }
+            else
+            {
+                var c = button.colors;
+                c.normalColor = Color.white;
+                c.highlightedColor = new Color(1f, 0.96f, 0.88f);
+                c.selectedColor = new Color(1f, 0.96f, 0.88f);
+                c.pressedColor = new Color(0.82f, 0.74f, 0.64f);
+                c.disabledColor = new Color(0.75f, 0.7f, 0.65f);
+                button.colors = c;
+            }
+            text = NewText("Label", rt, label, fontSize, Ink);
+            Stretch(text.rectTransform);
+            text.rectTransform.offsetMin = new Vector2(20f, 8f);  // the frame's shaded lip sits at the bottom
+            text.rectTransform.offsetMax = new Vector2(-20f, 0f);
+            return button;
+        }
+
+        void Pop(RectTransform rt, Button b, float dt)
+        {
+            if (rt == null || b == null) return;
+            var es = EventSystem.current;
+            var mouse = Mouse.current;
+            bool hover = mouse != null && RectTransformUtility.RectangleContainsScreenPoint(rt, mouse.position.ReadValue(), null);
+            bool on = b.interactable && (hover || (es != null && es.currentSelectedGameObject == b.gameObject));
+            float target = on ? 1.06f : 1f;
+            float s = Mathf.MoveTowards(rt.localScale.x, target, dt * 0.8f);
+            rt.localScale = new Vector3(s, s, 1f);
+        }
+
+        Image NewImage(string name, RectTransform parent, Sprite sprite, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
+            return img;
+        }
+
+        Text NewText(string name, RectTransform parent, string s, int size, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            ((RectTransform)go.transform).SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.text = s;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow; // PirataOne's line height is taller than the box
+            t.raycastTarget = false;
+            return t;
+        }
+
+        static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+
+        void SetFade(float a)
+        {
+            if (fade == null) return;
+            fade.color = new Color(0f, 0f, 0f, Mathf.Clamp01(a));
+            fade.enabled = a > 0.001f;
+        }
+    }
+}

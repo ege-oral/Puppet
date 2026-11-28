@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/MainMenu.unity
+    guid: d6b04675e786b4b1cbdff7f80ccd5a6d
+  - enabled: 1
     path: Assets/_Project/Scenes/Efe's Stage.unity
     guid: 0fbeac9403f8ffc418584cfe3e808e2d
   - enabled: 1

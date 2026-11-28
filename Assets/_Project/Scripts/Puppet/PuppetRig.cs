@@ -56,9 +56,9 @@ namespace Puppet.Prototype
         [Tooltip("Seconds of standing still (no walking, no keys) before the idle sway fades in.")]
         public float idleDelay = 0.4f;
         [Tooltip("How far he rocks from his feet as his weight shifts (degrees).")]
-        public float idleSway = 2.5f;
+        public float idleSway = 1.5f;
         [Tooltip("How far the dangling arms / legs swing behind the body (degrees).")]
-        public float idleArmSwing = 5f, idleLegSwing = 2.5f;
+        public float idleArmSwing = 3.5f, idleLegSwing = 1.8f;
         [Tooltip("How far the slack strings let him sink (world units). Idle never lifts him.")]
         public float idleSettle = 0.03f;
         [Tooltip("Seconds between little arm tugs (the hand adjusting its grip): min, max.")]
@@ -364,12 +364,12 @@ namespace Puppet.Prototype
                 // Idle: arms hang with gravity (they undo most of the body's tilt) and swing a little
                 // behind it; legs stay under him, and the leg he isn't leaning on relaxes outward.
                 if (isArm)
-                    angle += idle * (-bodyShift * idleSway * 0.85f + idleArmSwing * 0.6f * (limbLag - bodyShift) * 2f
-                                     + 0.8f * Mathf.Sin(it * 0.7f + i * 1.9f));
+                    angle += idle * (-bodyShift * idleSway + idleArmSwing * 0.5f * (limbLag - bodyShift)
+                                     + 0.6f * Mathf.Sin(it * 0.7f + i * 1.9f));
                 else
                 {
                     float unweighted = isLeft ? Mathf.Max(0f, -bodyShift) : Mathf.Max(0f, bodyShift);
-                    angle += idle * (-bodyShift * idleSway + unweighted * idleLegSwing * (isLeft ? -1f : 1f));
+                    angle += idle * (-bodyShift * idleSway + unweighted * idleLegSwing * (isLeft ? -1f : 1f)); // feet stay flat
                 }
                 if (i == (int)Limb.RightArm) angle -= aw * pose.armRIn; // inward = toward his face
                 pivots[i].localRotation = Quaternion.Euler(0f, 0f, angle);
@@ -397,17 +397,17 @@ namespace Puppet.Prototype
             var hang = new Vector3(0f, headBase.y, 0f);
             var actRot = Quaternion.Euler(0f, 0f, aw * pose.bodyRot);
             body.localRotation = Quaternion.Euler(0f, 0f, idleTilt) * actRot;
-            body.localPosition = new Vector3(aw * pose.shakeX - idle * 0.035f * bodyShift, bob + hop + bounce * 0.25f - slump * 0.3f - settle + aw * pose.bodyY, 0f) + (hang - actRot * hang);
+            body.localPosition = new Vector3(aw * pose.shakeX - idle * 0.03f * bodyShift, bob + hop + bounce * 0.25f - slump * 0.3f - settle + aw * pose.bodyY, 0f) + (hang - actRot * hang);
             body.localScale = new Vector3(1f + aw * pose.squash * 0.3f, 1f - aw * pose.squash + breath, 1f); // squash from the feet
             // Flat sprites tilt on Z; the 3D placeholder nods on X. Idle: the head lags the body and lolls a little.
-            float loll = idle * (-(bodyShift - limbLag) * 4f + 1.5f * IdleNoise(it * 0.15f, 3.1f) + slack * 1.5f) + aw * pose.headRot;
+            float loll = idle * (-(bodyShift - limbLag) * 2.5f + 1.2f * IdleNoise(it * 0.15f, 3.1f) + slack * 1f) + aw * pose.headRot;
             head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f + loll) : Quaternion.Euler(slump * 30f, 0f, loll);
             head.localPosition = headBase + new Vector3(0f, aw * pose.headY, 0f);
 
-            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 3f * hand + aw * pose.barTilt;
+            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 2f * hand + aw * pose.barTilt;
             barRoot.localRotation = Quaternion.Euler(0f, barSpin, tilt);
             if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
-            barRoot.localPosition = new Vector3(idle * 0.1f * hand, 6.5f + bob * 0.5f + bounce * 0.15f + barLift - settle * 0.6f + aw * pose.barY, 0f);
+            barRoot.localPosition = new Vector3(idle * 0.07f * hand, 6.5f + bob * 0.5f + bounce * 0.15f + barLift - settle * 0.6f + aw * pose.barY, 0f);
         }
 
         /// <summary>Smooth, never-repeating drift in about -1..1 (Perlin, recentred and stretched).</summary>

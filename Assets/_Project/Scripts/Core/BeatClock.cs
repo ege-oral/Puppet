@@ -32,6 +32,7 @@ namespace Puppet.Prototype
         {
             source = GetComponent<AudioSource>();
             source.playOnAwake = false;
+            source.mute = MusicSettings.Muted;
         }
 
         public void Play(AudioClip clip, bool loop = false)
@@ -61,6 +62,7 @@ namespace Puppet.Prototype
 
         void Update()
         {
+            source.mute = MusicSettings.Muted; // main menu's music switch (the beat keeps time)
             if (!IsRunning) return;
 
             smoothTime += Time.unscaledDeltaTime;
