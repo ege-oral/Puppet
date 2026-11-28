@@ -72,29 +72,38 @@ namespace Puppet.Apartment
         public bool Active { get; private set; }
         public float StandX => transform.position.x + standOffset;
         /// <summary>The accordion body, so the apartment can hand it to Edmund.</summary>
-        public Transform Prop { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform Prop { get; private set; }
 
-        SpriteRenderer glow;
+        [SerializeField, HideInInspector] SpriteRenderer glow;
+        [SerializeField, HideInInspector] bool built;
         float highlight;
         BalloonGame game;
 
         // Effects
         readonly List<Transform> particles = new();
         readonly List<Vector3> velocities = new();
-        Transform result;          // what appears on success (cup, plate...)
-        Transform dust;            // accordion dust layer
-        Transform flame;           // stove flame
+        [SerializeField, HideInInspector] Transform result;   // what appears on success (cup, plate...)
+        [SerializeField, HideInInspector] Transform dust;     // accordion dust layer
+        [SerializeField, HideInInspector] Transform flame;    // stove flame
         float emitTimer;
         float boilOver;            // >0 while the pot is boiling over / pan is smoking
 
         void Awake()
         {
+            EnsureBuilt();
+            if (Prop != null) { propParent = Prop.parent; propLocalPos = Prop.localPosition; propLocalRot = Prop.localRotation; }
+        }
+
+        /// <summary>Build the glow and the prop (the scene builder bakes them; Play builds them if missing).</summary>
+        public void EnsureBuilt()
+        {
+            if (built) return;
+            built = true;
             // 3D: the glow sits in front of the prop's back (tiles, counter) but behind Edmund.
             glow = InkArt.Add("Glow", transform, InkArt.Glow(), new Vector3(0f, 1.4f, deniz3D ? glowDepth : 0.2f), -5, new Color(1f, 0.85f, 0.55f, 0f));
             glow.transform.localScale = Vector3.one * 5f;
             if (deniz3D) BuildProp3D();
             else BuildProp();
-            if (Prop != null) { propParent = Prop.parent; propLocalPos = Prop.localPosition; propLocalRot = Prop.localRotation; }
         }
 
         public void Bind(BalloonGame g) => game = g;
@@ -407,7 +416,7 @@ namespace Puppet.Apartment
             }
         }
 
-        float flameBaseY = 1f;
+        [SerializeField, HideInInspector] float flameBaseY = 1f;
 
         // ---------- Props in Deniz's 3D box style (Kukla.Prims). Same local layout as the sprite props:
         // floor y = 0, Edmund's plane z = 0, positive z = towards the back wall. ----------
@@ -424,55 +433,55 @@ namespace Puppet.Apartment
                 case StationKind.Shower:
                 {
                     var tile = new Color(0.88f, 0.9f, 0.88f);
-                    Kukla.Prims.Box(prop, "TileWall", new Vector3(0f, 1.9f, 1.9f), new Vector3(2.4f, 3.8f, 0.1f), tile);
+                    Prims.Box(prop, "TileWall", new Vector3(0f, 1.9f, 1.9f), new Vector3(2.4f, 3.8f, 0.1f), tile);
                     for (int i = 1; i < 6; i++) // grout lines
-                        Kukla.Prims.Box(prop, "Grout", new Vector3(0f, i * 0.62f, 1.84f), new Vector3(2.4f, 0.03f, 0.02f), Kukla.Prims.Shade(tile, 0.75f));
+                        Prims.Box(prop, "Grout", new Vector3(0f, i * 0.62f, 1.84f), new Vector3(2.4f, 0.03f, 0.02f), Prims.Shade(tile, 0.75f));
                     for (int i = -1; i <= 1; i++)
-                        Kukla.Prims.Box(prop, "Grout", new Vector3(i * 0.6f, 1.9f, 1.84f), new Vector3(0.03f, 3.8f, 0.02f), Kukla.Prims.Shade(tile, 0.75f));
-                    Kukla.Prims.Box(prop, "Tray", new Vector3(0f, 0.06f, 0.9f), new Vector3(2.4f, 0.12f, 1.9f), Color.white);
-                    Kukla.Prims.Box(prop, "Pipe", new Vector3(0.55f, 3.45f, 1.5f), new Vector3(0.08f, 1.0f, 0.08f), new Color(0.6f, 0.6f, 0.62f));
-                    Kukla.Prims.Box(prop, "Arm", new Vector3(0.4f, 3.05f, 1.1f), new Vector3(0.08f, 0.08f, 0.8f), new Color(0.6f, 0.6f, 0.62f));
-                    Kukla.Prims.Box(prop, "Head", new Vector3(0.25f, 3.0f, 0.7f), new Vector3(0.5f, 0.06f, 0.5f), new Color(0.75f, 0.75f, 0.78f), PrimitiveType.Cylinder);
-                    Kukla.Prims.Box(prop, "Curtain", new Vector3(-1.15f, 1.85f, 0.9f), new Vector3(0.08f, 3.4f, 1.6f), new Color(0.86f, 0.4f, 0.18f));
-                    Kukla.Prims.Box(prop, "TapHot", new Vector3(0.75f, 1.55f, 1.8f), Vector3.one * 0.2f, new Color(0.9f, 0.25f, 0.2f), PrimitiveType.Sphere);
-                    Kukla.Prims.Box(prop, "TapCold", new Vector3(1.05f, 1.55f, 1.8f), Vector3.one * 0.2f, new Color(0.3f, 0.5f, 0.9f), PrimitiveType.Sphere);
-                    result = Kukla.Prims.Box(prop, "Towel", new Vector3(1.55f, 2.2f, 1.75f), new Vector3(0.5f, 0.8f, 0.08f), new Color(0.97f, 0.9f, 0.78f));
+                        Prims.Box(prop, "Grout", new Vector3(i * 0.6f, 1.9f, 1.84f), new Vector3(0.03f, 3.8f, 0.02f), Prims.Shade(tile, 0.75f));
+                    Prims.Box(prop, "Tray", new Vector3(0f, 0.06f, 0.9f), new Vector3(2.4f, 0.12f, 1.9f), Color.white);
+                    Prims.Box(prop, "Pipe", new Vector3(0.55f, 3.45f, 1.5f), new Vector3(0.08f, 1.0f, 0.08f), new Color(0.6f, 0.6f, 0.62f));
+                    Prims.Box(prop, "Arm", new Vector3(0.4f, 3.05f, 1.1f), new Vector3(0.08f, 0.08f, 0.8f), new Color(0.6f, 0.6f, 0.62f));
+                    Prims.Box(prop, "Head", new Vector3(0.25f, 3.0f, 0.7f), new Vector3(0.5f, 0.06f, 0.5f), new Color(0.75f, 0.75f, 0.78f), PrimitiveType.Cylinder);
+                    Prims.Box(prop, "Curtain", new Vector3(-1.15f, 1.85f, 0.9f), new Vector3(0.08f, 3.4f, 1.6f), new Color(0.86f, 0.4f, 0.18f));
+                    Prims.Box(prop, "TapHot", new Vector3(0.75f, 1.55f, 1.8f), Vector3.one * 0.2f, new Color(0.9f, 0.25f, 0.2f), PrimitiveType.Sphere);
+                    Prims.Box(prop, "TapCold", new Vector3(1.05f, 1.55f, 1.8f), Vector3.one * 0.2f, new Color(0.3f, 0.5f, 0.9f), PrimitiveType.Sphere);
+                    result = Prims.Box(prop, "Towel", new Vector3(1.55f, 2.2f, 1.75f), new Vector3(0.5f, 0.8f, 0.08f), new Color(0.97f, 0.9f, 0.78f));
                     result.gameObject.SetActive(false);
                     break;
                 }
                 case StationKind.Coffee:
                 {
                     // Deniz's counter + coffee machine (from his Home set).
-                    Kukla.Prims.Box(prop, "Counter", new Vector3(0f, 0.65f, 1.2f), new Vector3(2.4f, 1.3f, 1.3f), new Color(0.82f, 0.82f, 0.8f));
-                    Kukla.Prims.Box(prop, "Machine", new Vector3(0f, 1.67f, 1.2f), new Vector3(0.6f, 0.75f, 0.55f), new Color(0.15f, 0.12f, 0.12f));
-                    Kukla.Prims.GlowBox(prop, "Led", new Vector3(0.16f, 1.85f, 0.91f), Vector3.one * 0.06f, new Color(0.2f, 1f, 0.3f));
-                    Kukla.Prims.Box(prop, "Pot", new Vector3(0f, 1.45f, 0.85f), new Vector3(0.3f, 0.3f, 0.3f), new Color(0.3f, 0.3f, 0.33f), PrimitiveType.Cylinder);
+                    Prims.Box(prop, "Counter", new Vector3(0f, 0.65f, 1.2f), new Vector3(2.4f, 1.3f, 1.3f), new Color(0.82f, 0.82f, 0.8f));
+                    Prims.Box(prop, "Machine", new Vector3(0f, 1.67f, 1.2f), new Vector3(0.6f, 0.75f, 0.55f), new Color(0.15f, 0.12f, 0.12f));
+                    Prims.GlowBox(prop, "Led", new Vector3(0.16f, 1.85f, 0.91f), Vector3.one * 0.06f, new Color(0.2f, 1f, 0.3f));
+                    Prims.Box(prop, "Pot", new Vector3(0f, 1.45f, 0.85f), new Vector3(0.3f, 0.3f, 0.3f), new Color(0.3f, 0.3f, 0.33f), PrimitiveType.Cylinder);
                     var cup = new GameObject("Cup").transform;
                     cup.SetParent(prop, false);
                     cup.localPosition = new Vector3(0.75f, 1.45f, 1.0f);
-                    Kukla.Prims.Box(cup, "Mug", Vector3.zero, new Vector3(0.24f, 0.15f, 0.24f), Color.white, PrimitiveType.Cylinder);
-                    Kukla.Prims.Box(cup, "Coffee", new Vector3(0f, 0.15f, 0f), new Vector3(0.2f, 0.01f, 0.2f), new Color(0.3f, 0.18f, 0.1f), PrimitiveType.Cylinder);
+                    Prims.Box(cup, "Mug", Vector3.zero, new Vector3(0.24f, 0.15f, 0.24f), Color.white, PrimitiveType.Cylinder);
+                    Prims.Box(cup, "Coffee", new Vector3(0f, 0.15f, 0f), new Vector3(0.2f, 0.01f, 0.2f), new Color(0.3f, 0.18f, 0.1f), PrimitiveType.Cylinder);
                     cup.gameObject.SetActive(false);
                     result = cup;
                     break;
                 }
                 case StationKind.Breakfast:
                 {
-                    Kukla.Prims.Box(prop, "Stove", new Vector3(0f, 0.65f, 1.2f), new Vector3(1.6f, 1.3f, 1.3f), new Color(0.88f, 0.86f, 0.82f));
-                    Kukla.Prims.Box(prop, "OvenDoor", new Vector3(0f, 0.55f, 0.54f), new Vector3(1.1f, 0.6f, 0.03f), new Color(0.2f, 0.18f, 0.18f));
-                    Kukla.Prims.Box(prop, "Burner", new Vector3(0f, 1.31f, 1.0f), new Vector3(0.6f, 0.02f, 0.6f), ink, PrimitiveType.Cylinder);
-                    flame = Kukla.Prims.GlowBox(prop, "Flame", new Vector3(0f, 1.36f, 1.0f), new Vector3(0.55f, 0.06f, 0.55f), new Color(1f, 0.55f, 0.15f), PrimitiveType.Cylinder);
+                    Prims.Box(prop, "Stove", new Vector3(0f, 0.65f, 1.2f), new Vector3(1.6f, 1.3f, 1.3f), new Color(0.88f, 0.86f, 0.82f));
+                    Prims.Box(prop, "OvenDoor", new Vector3(0f, 0.55f, 0.54f), new Vector3(1.1f, 0.6f, 0.03f), new Color(0.2f, 0.18f, 0.18f));
+                    Prims.Box(prop, "Burner", new Vector3(0f, 1.31f, 1.0f), new Vector3(0.6f, 0.02f, 0.6f), ink, PrimitiveType.Cylinder);
+                    flame = Prims.GlowBox(prop, "Flame", new Vector3(0f, 1.36f, 1.0f), new Vector3(0.55f, 0.06f, 0.55f), new Color(1f, 0.55f, 0.15f), PrimitiveType.Cylinder);
                     flameBaseY = flame.localScale.y;
                     flame.gameObject.SetActive(false);
-                    Kukla.Prims.Box(prop, "Pan", new Vector3(0f, 1.45f, 1.0f), new Vector3(0.8f, 0.05f, 0.8f), ink, PrimitiveType.Cylinder);
-                    Kukla.Prims.Box(prop, "Handle", new Vector3(0.65f, 1.47f, 1.0f), new Vector3(0.55f, 0.05f, 0.1f), new Color(0.33f, 0.21f, 0.14f));
+                    Prims.Box(prop, "Pan", new Vector3(0f, 1.45f, 1.0f), new Vector3(0.8f, 0.05f, 0.8f), ink, PrimitiveType.Cylinder);
+                    Prims.Box(prop, "Handle", new Vector3(0.65f, 1.47f, 1.0f), new Vector3(0.55f, 0.05f, 0.1f), new Color(0.33f, 0.21f, 0.14f));
                     var plate = new GameObject("Plate").transform;
                     plate.SetParent(prop, false);
                     plate.localPosition = new Vector3(-1.25f, 1.32f, 0.9f);
-                    Kukla.Prims.Box(plate, "Dish", Vector3.zero, new Vector3(0.6f, 0.02f, 0.6f), Color.white, PrimitiveType.Cylinder);
-                    Kukla.Prims.Box(plate, "Egg", new Vector3(-0.1f, 0.03f, 0f), new Vector3(0.3f, 0.04f, 0.25f), Color.white, PrimitiveType.Sphere);
-                    Kukla.Prims.Box(plate, "Yolk", new Vector3(-0.1f, 0.06f, 0f), Vector3.one * 0.1f, new Color(1f, 0.75f, 0.15f), PrimitiveType.Sphere);
-                    Kukla.Prims.Box(plate, "Toast", new Vector3(0.15f, 0.05f, 0f), new Vector3(0.22f, 0.05f, 0.2f), new Color(0.8f, 0.55f, 0.3f));
+                    Prims.Box(plate, "Dish", Vector3.zero, new Vector3(0.6f, 0.02f, 0.6f), Color.white, PrimitiveType.Cylinder);
+                    Prims.Box(plate, "Egg", new Vector3(-0.1f, 0.03f, 0f), new Vector3(0.3f, 0.04f, 0.25f), Color.white, PrimitiveType.Sphere);
+                    Prims.Box(plate, "Yolk", new Vector3(-0.1f, 0.06f, 0f), Vector3.one * 0.1f, new Color(1f, 0.75f, 0.15f), PrimitiveType.Sphere);
+                    Prims.Box(plate, "Toast", new Vector3(0.15f, 0.05f, 0f), new Vector3(0.22f, 0.05f, 0.2f), new Color(0.8f, 0.55f, 0.3f));
                     plate.gameObject.SetActive(false);
                     result = plate;
                     break;
@@ -480,11 +489,11 @@ namespace Puppet.Apartment
                 case StationKind.Accordion:
                 {
                     var wood = new Color(0.55f, 0.36f, 0.22f);
-                    Kukla.Prims.Box(prop, "Seat", new Vector3(0f, 0.95f, 0.8f), new Vector3(1.1f, 0.12f, 1.0f), wood);
-                    Kukla.Prims.Box(prop, "Back", new Vector3(0f, 1.65f, 1.3f), new Vector3(1.1f, 1.3f, 0.1f), wood);
+                    Prims.Box(prop, "Seat", new Vector3(0f, 0.95f, 0.8f), new Vector3(1.1f, 0.12f, 1.0f), wood);
+                    Prims.Box(prop, "Back", new Vector3(0f, 1.65f, 1.3f), new Vector3(1.1f, 1.3f, 0.1f), wood);
                     foreach (var lx in new[] { -0.45f, 0.45f })
                     foreach (var lz in new[] { 0.4f, 1.2f })
-                        Kukla.Prims.Box(prop, "Leg", new Vector3(lx, 0.45f, lz), new Vector3(0.1f, 0.9f, 0.1f), Kukla.Prims.Shade(wood, 0.7f));
+                        Prims.Box(prop, "Leg", new Vector3(lx, 0.45f, lz), new Vector3(0.1f, 0.9f, 0.1f), Prims.Shade(wood, 0.7f));
                     var acc = BuildAccordion3D(prop);
                     acc.localPosition = new Vector3(0.05f, 1.42f, 0.7f);
                     Prop = acc;
@@ -505,15 +514,15 @@ namespace Puppet.Apartment
             var acc = new GameObject("Accordion").transform;
             acc.SetParent(parent, false);
             var rust = new Color(0.86f, 0.4f, 0.18f);
-            Kukla.Prims.Box(acc, "Bellows", Vector3.zero, new Vector3(0.75f, 0.62f, 0.5f), new Color(0.97f, 0.9f, 0.78f));
+            Prims.Box(acc, "Bellows", Vector3.zero, new Vector3(0.75f, 0.62f, 0.5f), new Color(0.97f, 0.9f, 0.78f));
             for (int i = 0; i < 6; i++)
-                Kukla.Prims.Box(acc, "Pleat", new Vector3(-0.3f + i * 0.12f, 0f, -0.26f), new Vector3(0.025f, 0.6f, 0.02f), new Color(0.16f, 0.11f, 0.09f));
-            Kukla.Prims.Box(acc, "EndL", new Vector3(-0.52f, 0f, 0f), new Vector3(0.3f, 0.72f, 0.55f), rust);
-            Kukla.Prims.Box(acc, "EndR", new Vector3(0.52f, 0f, 0f), new Vector3(0.3f, 0.72f, 0.55f), rust);
+                Prims.Box(acc, "Pleat", new Vector3(-0.3f + i * 0.12f, 0f, -0.26f), new Vector3(0.025f, 0.6f, 0.02f), new Color(0.16f, 0.11f, 0.09f));
+            Prims.Box(acc, "EndL", new Vector3(-0.52f, 0f, 0f), new Vector3(0.3f, 0.72f, 0.55f), rust);
+            Prims.Box(acc, "EndR", new Vector3(0.52f, 0f, 0f), new Vector3(0.3f, 0.72f, 0.55f), rust);
             for (int i = 0; i < 3; i++)
-                Kukla.Prims.Box(acc, "Button", new Vector3(0.52f, 0.2f - i * 0.18f, -0.29f), Vector3.one * 0.08f, new Color(0.85f, 0.66f, 0.3f), PrimitiveType.Sphere);
+                Prims.Box(acc, "Button", new Vector3(0.52f, 0.2f - i * 0.18f, -0.29f), Vector3.one * 0.08f, new Color(0.85f, 0.66f, 0.3f), PrimitiveType.Sphere);
             for (int i = 0; i < 4; i++)
-                Kukla.Prims.Box(acc, "Key", new Vector3(-0.52f, 0.24f - i * 0.15f, -0.29f), new Vector3(0.18f, 0.06f, 0.02f), new Color(0.97f, 0.9f, 0.78f));
+                Prims.Box(acc, "Key", new Vector3(-0.52f, 0.24f - i * 0.15f, -0.29f), new Vector3(0.18f, 0.06f, 0.02f), new Color(0.97f, 0.9f, 0.78f));
             return acc;
         }
 

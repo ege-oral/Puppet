@@ -1,5 +1,4 @@
 using System.Collections;
-using Kukla;
 using Puppet.Prototype;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -45,7 +44,8 @@ namespace Puppet.Apartment
             sfx = gameObject.AddComponent<AudioSource>();
             clink = ProceduralAudio.Blip(1320f, 0.25f, 0.08f);
             doorGlow = street.ShopDoor.Find("Glow")?.GetComponent<SpriteRenderer>();
-            mortimer = BuildMortimer();
+            mortimer = street.Mortimer;
+            mortimer.localScale = new Vector3(1f, 0f, 1f); // inside his shop until you buy
         }
 
         void Update()
@@ -141,26 +141,6 @@ namespace Puppet.Apartment
             Destroy(c.gameObject);
             sfx.pitch = Random.Range(0.95f, 1.1f);
             sfx.PlayOneShot(clink);
-        }
-
-        // Placeholder Mortimer: a stooped grey box puppet in his doorway, strings going up out of frame.
-        Transform BuildMortimer()
-        {
-            var root = new GameObject("Old Mortimer").transform;
-            root.SetParent(street.ShopDoor, false);
-            root.localPosition = new Vector3(0f, 0f, 1.9f);
-            var coat = new Color(0.32f, 0.3f, 0.3f);
-            Prims.Box(root, "Legs", new Vector3(0f, 0.35f, 0f), new Vector3(0.35f, 0.7f, 0.25f), new Color(0.2f, 0.19f, 0.2f));
-            Prims.Box(root, "Coat", new Vector3(0f, 1.0f, 0f), new Vector3(0.6f, 0.8f, 0.35f), coat);
-            var head = Prims.Box(root, "Head", new Vector3(0.08f, 1.6f, 0f), new Vector3(0.36f, 0.4f, 0.32f), new Color(0.78f, 0.7f, 0.62f));
-            head.localRotation = Quaternion.Euler(0f, 0f, -12f); // stooped
-            Prims.Box(root, "Beard", new Vector3(0.12f, 1.42f, -0.12f), new Vector3(0.3f, 0.22f, 0.1f), new Color(0.85f, 0.85f, 0.82f));
-            Prims.Box(root, "Spectacles", new Vector3(0.1f, 1.65f, -0.17f), new Vector3(0.28f, 0.06f, 0.02f), new Color(0.85f, 0.75f, 0.3f));
-            // His own strings (no shadow, desaturated): up and out of frame.
-            foreach (float sx in new[] { -0.2f, 0.25f })
-                Prims.Box(root, "String", new Vector3(sx, 4.5f, 0f), new Vector3(0.015f, 5.6f, 0.015f), new Color(0.75f, 0.75f, 0.72f));
-            root.localScale = new Vector3(1f, 0f, 1f);
-            return root;
         }
 
         static float Ease(float t) => 1f - Mathf.Pow(1f - Mathf.Clamp01(t), 3f);

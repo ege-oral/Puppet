@@ -111,7 +111,7 @@ namespace Puppet.Apartment
             sfx = gameObject.AddComponent<AudioSource>();
             creak = ProceduralAudio.Blip(140f, 0.3f, 0.35f);
 
-            grimsby = NpcPuppet.Grimsby(set.transform, new Vector3(set.GrimsbyX, 0.1f, 1.75f));
+            grimsby = set.Grimsby;
             typeGlow = Glow(set.TypewriterSpot.position + new Vector3(0f, 1.1f, 1.2f));
             signGlow = Glow(set.SignSpot.position + new Vector3(0.6f, 1.2f, 1.2f));
             cabinetGlow = Glow(set.CabinetSpot.position + new Vector3(0f, 1.1f, 1.3f));

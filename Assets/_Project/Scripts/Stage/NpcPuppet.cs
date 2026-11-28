@@ -1,4 +1,3 @@
-using Kukla;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -42,6 +41,22 @@ namespace Puppet.Apartment
             Prims.Box(root, "HatBrim", new Vector3(0f, 2.0f, 0f), new Vector3(0.56f, 0.03f, 0.46f), new Color(0.12f, 0.1f, 0.1f));
             Prims.Box(root, "HatCrown", new Vector3(0f, 2.12f, 0f), new Vector3(0.4f, 0.22f, 0.36f), new Color(0.12f, 0.1f, 0.1f), PrimitiveType.Sphere);
             Strings(root, new[] { -0.3f, 0f, 0.3f }, 2.3f);
+            return root;
+        }
+
+        /// <summary>Old Mortimer: a stooped grey pawnbroker with spectacles and a beard.</summary>
+        public static Transform Mortimer(Transform parent, Vector3 localPos)
+        {
+            var root = Root("Old Mortimer", parent, localPos);
+            var coat = new Color(0.32f, 0.3f, 0.3f);
+            Prims.Box(root, "Legs", new Vector3(0f, 0.35f, 0f), new Vector3(0.35f, 0.7f, 0.25f), new Color(0.2f, 0.19f, 0.2f));
+            Prims.Box(root, "Coat", new Vector3(0f, 1.0f, 0f), new Vector3(0.6f, 0.8f, 0.35f), coat);
+            var head = Prims.Box(root, "Head", new Vector3(0.08f, 1.6f, 0f), new Vector3(0.36f, 0.4f, 0.32f), new Color(0.78f, 0.7f, 0.62f));
+            head.localRotation = Quaternion.Euler(0f, 0f, -12f); // stooped
+            Prims.Box(root, "Beard", new Vector3(0.12f, 1.42f, -0.12f), new Vector3(0.3f, 0.22f, 0.1f), new Color(0.85f, 0.85f, 0.82f));
+            Prims.Box(root, "Spectacles", new Vector3(0.1f, 1.65f, -0.17f), new Vector3(0.28f, 0.06f, 0.02f), new Color(0.85f, 0.75f, 0.3f));
+            foreach (float sx in new[] { -0.2f, 0.25f })
+                Prims.Box(root, "String", new Vector3(sx, 4.5f, 0f), new Vector3(0.015f, 5.6f, 0.015f), StringGrey);
             return root;
         }
 

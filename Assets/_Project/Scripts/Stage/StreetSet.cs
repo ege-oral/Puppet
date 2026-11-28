@@ -1,4 +1,3 @@
-using Kukla;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -23,21 +22,25 @@ namespace Puppet.Apartment
         static readonly Color LampGlow = new(1f, 0.8f, 0.45f);
 
         /// <summary>Where Edmund plays (the performance station goes here).</summary>
-        public Transform BuskingSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform BuskingSpot { get; private set; }
         /// <summary>The scissors in Mortimer's window (bronze, silver, gold), so they can disappear when bought.</summary>
-        public Transform[] WindowScissors { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform[] WindowScissors { get; private set; }
         /// <summary>Day 3: the contest booth (red carpet, judge's table, the prize on a cushion).</summary>
-        public Transform ContestBooth { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ContestBooth { get; private set; }
         /// <summary>Where Edmund stands to enter, and performs.</summary>
-        public Transform ContestSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ContestSpot { get; private set; }
         /// <summary>The gold prize scissors on the judge's cushion (the poster pair, NOT the window pair).</summary>
-        public Transform PrizeScissors { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform PrizeScissors { get; private set; }
+        /// <summary>Old Mortimer, in his shop doorway (he leans out when you buy).</summary>
+        [field: SerializeField, HideInInspector] public Transform Mortimer { get; private set; }
+        /// <summary>The contest judge, behind his table (Day 3 booth).</summary>
+        [field: SerializeField, HideInInspector] public Transform Judge { get; private set; }
         /// <summary>The judge stands behind the table here (local x).</summary>
         public float JudgeX => 10.1f;
         /// <summary>The contest poster (goes up on Day 2): the gold scissors are the prize.</summary>
-        public Transform ContestPoster { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ContestPoster { get; private set; }
         /// <summary>Old Mortimer's shop door (Mortimer leans out of it).</summary>
-        public Transform ShopDoor { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ShopDoor { get; private set; }
 
         void Reset()
         {
@@ -86,6 +89,7 @@ namespace Puppet.Apartment
             }
             Prims.PointLight(r, new Vector3(-10.4f, 1.9f, 1.6f), new Color(1f, 0.8f, 0.5f), 4f, 1.4f);
             ShopDoor = Door(r, "ShopDoor", -6.6f, new Color(0.15f, 0.25f, 0.2f));
+            Mortimer = NpcPuppet.Mortimer(ShopDoor, new Vector3(0f, 0f, 1.9f));
 
             // ---- Busking square: crate, hat for coins, a gas lamp on each side ----
             BuskingSpot = new GameObject("BuskingSpot").transform;
@@ -162,6 +166,7 @@ namespace Puppet.Apartment
             // The prize is showy: a big gold bow on the handles.
             Prims.Box(PrizeScissors, "Bow", new Vector3(0f, -0.3f, -0.03f), new Vector3(0.3f, 0.1f, 0.02f), new Color(1f, 0.9f, 0.5f));
             Prims.Box(b, "Bell", new Vector3(tx + 0.5f, 0.98f, 1.1f), new Vector3(0.14f, 0.14f, 0.14f), Gold, PrimitiveType.Sphere);
+            Judge = NpcPuppet.Judge(b, new Vector3(JudgeX, 0f, 1.75f));
             b.gameObject.SetActive(false);
         }
 

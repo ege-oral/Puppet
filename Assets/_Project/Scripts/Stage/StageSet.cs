@@ -1,4 +1,3 @@
-using Kukla;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -46,7 +45,9 @@ namespace Puppet.Apartment
         /// <summary>Where he's lowered when coming home in the evening (defaults to the normal landing).</summary>
         public virtual float EveningLandingX => LandingX;
 
-        bool built;
+        [SerializeField, HideInInspector] bool built;
+        /// <summary>The set's geometry exists (baked into the scene by the builder, or built at Play).</summary>
+        public bool Built => built;
 
         protected virtual void Awake() => EnsureBuilt();
 

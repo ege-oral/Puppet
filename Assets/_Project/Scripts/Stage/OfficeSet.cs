@@ -1,4 +1,3 @@
-using Kukla;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -18,21 +17,23 @@ namespace Puppet.Apartment
         static readonly Color Metal = new(0.55f, 0.56f, 0.58f);
         static readonly Color Screen = new(0.55f, 0.85f, 0.7f);
 
-        public Transform ExitDoor { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ExitDoor { get; private set; }
         /// <summary>Where Edmund stands to type Grimsby's memos (his own desk).</summary>
-        public Transform TypewriterSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform TypewriterSpot { get; private set; }
         /// <summary>Where Edmund stands to sign Grimsby's papers (in front of the big desk).</summary>
-        public Transform SignSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform SignSpot { get; private set; }
         /// <summary>Where Edmund stands at Grimsby's locked cabinet (Day 2 forgery).</summary>
-        public Transform CabinetSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform CabinetSpot { get; private set; }
         /// <summary>The cabinet's two door pivots (they swing open).</summary>
-        public Transform[] CabinetDoors { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform[] CabinetDoors { get; private set; }
         /// <summary>Grimsby's silver scissors, hanging inside the cabinet (NOT the window pair).</summary>
-        public Transform SilverScissors { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform SilverScissors { get; private set; }
         /// <summary>Where Edmund stands at Grimsby's computer (Day 2: the runaway cursor).</summary>
-        public Transform ComputerSpot { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform ComputerSpot { get; private set; }
         /// <summary>Grimsby's hat on the desk: he's out (Day 2).</summary>
-        public Transform AwayHat { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform AwayHat { get; private set; }
+        /// <summary>Mr. Grimsby's puppet, behind his desk.</summary>
+        [field: SerializeField, HideInInspector] public Transform Grimsby { get; private set; }
         /// <summary>Grimsby stands behind his desk (local x).</summary>
         public float GrimsbyX => 10.3f;
 
@@ -121,6 +122,7 @@ namespace Puppet.Apartment
             Prims.Box(r, "Nameplate", new Vector3(10f, 0.95f, 0.88f), new Vector3(0.9f, 0.16f, 0.04f), new Color(0.85f, 0.7f, 0.3f));
             Prims.Label(r, "T. GRIMSBY", new Vector3(10f, 0.95f, 0.85f), 0.012f, new Color(0.2f, 0.12f, 0.05f));
 
+            Grimsby = NpcPuppet.Grimsby(r, new Vector3(GrimsbyX, 0.1f, 1.75f));
             ExitDoor = Door(r, "ExitDoor", 12.7f, new Color(0.4f, 0.42f, 0.45f));
 
             // Close-up foreground.

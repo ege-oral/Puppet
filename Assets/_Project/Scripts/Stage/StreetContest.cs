@@ -73,7 +73,7 @@ namespace Puppet.Apartment
         {
             glow = MakeGlow(street.ContestPoster.position + new Vector3(0f, 0f, -0.15f), 3.2f);
             boothGlow = MakeGlow(street.ContestSpot.position + new Vector3(0f, 1.1f, 1.0f), 2.6f);
-            judge = NpcPuppet.Judge(street.ContestBooth, new Vector3(street.JudgeX, 0f, 1.75f));
+            judge = street.Judge;
             sfx = gameObject.AddComponent<AudioSource>();
             bell = ProceduralAudio.Blip(1760f, 0.4f, 0.6f);
             cheer = ProceduralAudio.Arpeggio(523f, 0.4f);

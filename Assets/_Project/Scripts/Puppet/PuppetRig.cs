@@ -80,6 +80,8 @@ namespace Puppet.Prototype
         readonly bool[] freeLimb = new bool[4];
         bool fullyFree;
         float barLift;
+        /// <summary>Degrees the control bar is turned around its vertical axis (180 = strings crossed: tangled).</summary>
+        [System.NonSerialized] public float barSpin;
 
         void OnEnable()
         {
@@ -175,7 +177,7 @@ namespace Puppet.Prototype
             head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f) : Quaternion.Euler(slump * 30f, 0f, 0f);
 
             float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f;
-            barRoot.localRotation = Quaternion.Euler(0f, 0f, tilt);
+            barRoot.localRotation = Quaternion.Euler(0f, barSpin, tilt);
             if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
             barRoot.localPosition = new Vector3(0f, 6.5f + bob * 0.5f + bounce * 0.15f + barLift, 0f);
         }

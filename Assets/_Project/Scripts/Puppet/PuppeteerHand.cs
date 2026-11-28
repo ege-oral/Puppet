@@ -72,6 +72,12 @@ namespace Puppet.Prototype
         /// <summary>A sharp upward tug (the hand yanks the strings).</summary>
         public void Jerk() => jerk = 1f;
 
+        /// <summary>A jab downward (the finger pokes).</summary>
+        public void Poke() => jerk = -1f;
+
+        /// <summary>The hand's silhouette (for the shadow that sweeps over the screen).</summary>
+        public Sprite ShadowSprite => shadow != null ? shadow.sprite : hand != null ? hand.sprite : null;
+
         void Snap()
         {
             if (bar == null) return;
@@ -91,14 +97,18 @@ namespace Puppet.Prototype
 
             var t = hand.transform;
             jerk = Mathf.MoveTowards(jerk, 0f, dt * 3f);
+            float kick = jerk >= 0f ? jerk * jerk * 0.5f : -jerk * jerk * 0.9f;
             // Anger: a fine tremble, and the jerk kicks the hand up before it settles.
             var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger);
-            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * (jerk * jerk * 0.5f), ref vel, follow);
+            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick, ref vel, follow);
             hand.color = Color.Lerp(Color.white, angrySkin, anger);
             // The wrist trails the motion a little: dragging right tilts the hand left.
             float vx = (bar.position.x - lastX) / dt;
             lastX = bar.position.x;
-            float tilt = Mathf.Clamp(-vx * 2.5f, -10f, 10f) + bar.eulerAngles.z;
+            // The bar's visible slope (stays sensible while the bar is spun round when the strings tangle).
+            var right = bar.right;
+            float barSlope = Mathf.Atan2(right.y * Mathf.Sign(right.x + 1e-5f), Mathf.Abs(right.x) + 1e-4f) * Mathf.Rad2Deg;
+            float tilt = Mathf.Clamp(-vx * 2.5f, -10f, 10f) + barSlope;
             t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, 0f, tilt), 1f - Mathf.Exp(-10f * dt));
 
             if (shadow != null)

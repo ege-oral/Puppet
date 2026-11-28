@@ -327,7 +327,13 @@ namespace Puppet.PrototypeEditor
             interference.hand = hand;
             interference.routine = routine;
             interference.director = director;
+            interference.canvasRoot = (RectTransform)canvas.transform;
             cursorGame.hand = hand;
+
+            // Bake the sets, their props and the NPC puppets into the scene: visible and editable in
+            // the Scene view (Play reuses them instead of rebuilding).
+            foreach (var stageSet in Object.FindObjectsByType<StageSet>(FindObjectsSortMode.None)) stageSet.EnsureBuilt();
+            foreach (var station in Object.FindObjectsByType<Station>(FindObjectsSortMode.None)) station.EnsureBuilt();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 

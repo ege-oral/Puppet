@@ -27,6 +27,9 @@ namespace Puppet.Apartment
         [Tooltip("While set (during a task) Edmund glides to this x and stays there.")]
         [System.NonSerialized] public float? holdAtX;
 
+        [Tooltip("Tangled strings: Left and Right are swapped.")]
+        [System.NonSerialized] public bool reversed;
+
         public float Velocity { get; private set; }
         /// <summary>An arrow key is being held (and input is on).</summary>
         public bool HasInput { get; private set; }
@@ -46,6 +49,7 @@ namespace Puppet.Apartment
                 if (kb.rightArrowKey.isPressed) input += 1f;
                 if (kb.leftArrowKey.isPressed) input -= 1f;
             }
+            if (reversed) input = -input;
             HasInput = input != 0f;
             if (input != 0f) Facing = input > 0f ? 1 : -1;
 

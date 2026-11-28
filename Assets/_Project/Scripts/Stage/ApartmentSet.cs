@@ -1,4 +1,3 @@
-using Kukla;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -9,13 +8,13 @@ namespace Puppet.Apartment
     ///   bathroom -13..-6.5 (shower) | bedroom -6.5..1.8 (bed = landing)
     ///   | kitchen 1.8..10 (coffee, breakfast) | living room 10..17 (accordion, front door on the right)
     /// Floor y = 0, back wall z = 2.6, puppets walk on z = 0, foreground posts at z = -1.4.
-    /// Built at runtime, like Deniz's sets.
+    /// Baked into the scene by the builder (editable in the Scene view); built at Play if missing.
     /// </summary>
     public class ApartmentSet : StageSet
     {
         static readonly Color WoodFloor = new(0.42f, 0.3f, 0.22f);
         static readonly Color Wood = new(0.4f, 0.27f, 0.18f);
-        public Transform FrontDoor { get; private set; }
+        [field: SerializeField, HideInInspector] public Transform FrontDoor { get; private set; }
 
         [Header("Night")]
         [Tooltip("Evening / bedtime: dark, purple moonlight through the bedroom window.")]
@@ -23,9 +22,9 @@ namespace Puppet.Apartment
         public Color nightBackground = new(0.03f, 0.02f, 0.06f);
         public Color nightAmbient = new(0.17f, 0.13f, 0.27f);
         public Color moonColor = new(0.6f, 0.42f, 1f);
-        Renderer windowGlass;
-        Light moonLight;
-        SpriteRenderer moonBeam;
+        [SerializeField, HideInInspector] Renderer windowGlass;
+        [SerializeField, HideInInspector] Light moonLight;
+        [SerializeField, HideInInspector] SpriteRenderer moonBeam;
         static readonly Color DayGlass = new(0.72f, 0.85f, 1f);
         static readonly Color NightGlass = new(0.42f, 0.3f, 0.75f);
 
@@ -46,7 +45,7 @@ namespace Puppet.Apartment
             if (moonLight != null) moonLight.enabled = night;
             if (moonBeam != null) moonBeam.enabled = night;
         }
-        TextMesh calendarDay, calendarNumber;
+        [SerializeField, HideInInspector] TextMesh calendarDay, calendarNumber;
 
         static readonly string[] DayNames = { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" };
 
