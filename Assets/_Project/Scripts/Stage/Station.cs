@@ -6,6 +6,9 @@ namespace Puppet.Apartment
 {
     public enum StationKind { Shower, Coffee, Breakfast, Accordion }
 
+    /// <summary>Idle → (timed tasks: Cooking → Ready → Burnt) → Done.</summary>
+    public enum StationPhase { Idle, Cooking, Ready, Burnt, Done }
+
     /// <summary>
     /// A morning-routine task in the apartment. Walk up to it and its balloon sequence starts
     /// (no text, no "press E"). Builds its own placeholder prop (InkArt) and reacts to the task:
@@ -28,7 +31,40 @@ namespace Puppet.Apartment
         [Tooltip("Local z of the highlight glow for 3D props (just in front of the back wall).")]
         public float glowDepth = 1.0f;
 
-        public bool Done { get; private set; }
+        [Header("Timed task (overlapping): start it, it cooks in the background, come back to finish")]
+        public bool timed;
+        [Tooltip("Seconds it cooks after you started it.")]
+        public float cookSeconds = 15f;
+        [Tooltip("Seconds it waits for you once ready, before it boils over / burns.")]
+        public float readyWindow = 15f;
+        [Tooltip("The sequence that finishes it (pour, plate...).")]
+        public TaskSpec finishTask = new();
+        [Tooltip("Harder finishing sequence if you came back too late.")]
+        public TaskSpec burntTask = new();
+        public string readyLine = "", burntLine = "";
+
+        public StationPhase Phase { get; private set; }
+        public bool Done => Phase == StationPhase.Done;
+        /// <summary>Something to do here right now (not cooking, not finished).</summary>
+        public bool Available => Phase is StationPhase.Idle or StationPhase.Ready or StationPhase.Burnt;
+        /// <summary>0..1 while cooking.</summary>
+        public float CookProgress => Phase == StationPhase.Cooking ? Mathf.Clamp01(phaseTime / cookSeconds) : Phase == StationPhase.Idle ? 0f : 1f;
+        /// <summary>1..0 while ready (how much of the window is left).</summary>
+        public float ReadyLeft => Phase == StationPhase.Ready ? 1f - Mathf.Clamp01(phaseTime / readyWindow) : 0f;
+        public TaskSpec CurrentTask => Phase switch
+        {
+            StationPhase.Ready => finishTask,
+            StationPhase.Burnt => burntTask,
+            _ => task,
+        };
+        public string CurrentLine => Phase switch
+        {
+            StationPhase.Ready => readyLine,
+            StationPhase.Burnt => burntLine,
+            _ => line,
+        };
+        public event System.Action<Station> BecameReady, BurntOver;
+        float phaseTime;
         public bool Active { get; private set; }
         public float StandX => transform.position.x + standOffset;
         /// <summary>The accordion body, so the apartment can hand it to Edmund.</summary>
@@ -77,7 +113,14 @@ namespace Puppet.Apartment
         public void Succeed()
         {
             Active = false;
-            Done = true;
+            if (timed && Phase == StationPhase.Idle)
+            {
+                // Started: now it cooks on its own while Edmund does something else.
+                Phase = StationPhase.Cooking;
+                phaseTime = 0f;
+                return;
+            }
+            Phase = StationPhase.Done;
             if (result != null) result.gameObject.SetActive(true);
             if (dust != null) dust.gameObject.SetActive(false);
             if (flame != null) flame.gameObject.SetActive(false);
@@ -108,6 +151,9 @@ namespace Puppet.Apartment
 
             int held = HeldCount();
             boilOver = Mathf.MoveTowards(boilOver, 0f, dt * 0.8f);
+            TickPhase(dt);
+            bool cooking = Phase is StationPhase.Cooking or StationPhase.Ready or StationPhase.Burnt;
+            bool ready = Phase == StationPhase.Ready, burnt = Phase == StationPhase.Burnt;
 
             switch (kind)
             {
@@ -117,9 +163,13 @@ namespace Puppet.Apartment
                          new Vector3(0f, -6f, 0f), InkArt.Water, 0.09f, 0.5f, order: 16); // falls in front of Edmund
                     break;
                 case StationKind.Coffee:
-                    // Steam builds while brewing; brown splash when it boils over.
-                    Emit(Active ? 3f + 4f * held : (Done ? 1.5f : 0f), new Vector3(0f, 1.95f, 0f), new Vector2(0.1f, 0f),
-                         new Vector3(0f, 0.9f, 0f), new Color(0.95f, 0.92f, 0.86f, 0.6f), 0.16f, 1.6f);
+                    // Steam builds while brewing, gushes when ready; brown splash + smoke when it boiled over.
+                    Emit(Active ? 3f + 4f * held : ready ? 14f : cooking ? 2f + 4f * CookProgress : (Done ? 1.5f : 0f),
+                         new Vector3(0f, 1.95f, 0f), new Vector2(0.1f, 0f),
+                         new Vector3(0f, ready ? 1.6f : 0.9f, 0f), new Color(0.95f, 0.92f, 0.86f, 0.6f), 0.16f, 1.6f);
+                    if (burnt)
+                        Emit(10f, new Vector3(0f, 1.9f, 0f), new Vector2(0.2f, 0f), new Vector3(0f, 1.2f, 0f),
+                             new Color(0.12f, 0.1f, 0.1f, 0.8f), 0.22f, 1.6f);
                     if (boilOver > 0.6f)
                         Emit(60f, new Vector3(0f, 1.8f, 0f), new Vector2(0.15f, 0f), new Vector3(0f, 2.5f, 0f),
                              new Color(0.35f, 0.2f, 0.1f), 0.12f, 0.6f, gravity: true);
@@ -127,12 +177,15 @@ namespace Puppet.Apartment
                 case StationKind.Breakfast:
                     if (flame != null)
                     {
-                        flame.gameObject.SetActive(Active || boilOver > 0f);
+                        flame.gameObject.SetActive(Active || cooking || boilOver > 0f);
                         var fs = flame.localScale;
                         flame.localScale = new Vector3(fs.x, flameBaseY * (0.8f + 0.25f * Mathf.Sin(Time.time * 23f)), fs.z);
                     }
-                    // Burnt: black smoke.
-                    if (boilOver > 0.2f)
+                    // Sizzle when ready, black smoke when burnt.
+                    if (ready)
+                        Emit(8f, new Vector3(0f, 1.55f, 0f), new Vector2(0.3f, 0f), new Vector3(0f, 1.0f, 0f),
+                             new Color(0.95f, 0.92f, 0.86f, 0.6f), 0.12f, 0.9f);
+                    if (boilOver > 0.2f || burnt)
                         Emit(25f, new Vector3(0f, 1.55f, 0f), new Vector2(0.3f, 0f), new Vector3(0f, 1.4f, 0f),
                              new Color(0.12f, 0.1f, 0.1f, 0.8f), 0.25f, 1.4f);
                     break;
@@ -154,6 +207,22 @@ namespace Puppet.Apartment
             }
 
             TickParticles(dt);
+        }
+
+        void TickPhase(float dt)
+        {
+            if (Active) return; // the clock stops while Edmund is working on it
+            switch (Phase)
+            {
+                case StationPhase.Cooking:
+                    phaseTime += dt;
+                    if (phaseTime >= cookSeconds) { Phase = StationPhase.Ready; phaseTime = 0f; BecameReady?.Invoke(this); }
+                    break;
+                case StationPhase.Ready:
+                    phaseTime += dt;
+                    if (phaseTime >= readyWindow) { Phase = StationPhase.Burnt; phaseTime = 0f; boilOver = 1f; BurntOver?.Invoke(this); }
+                    break;
+            }
         }
 
         // ---------- Tiny particle helper (sprites, works everywhere incl. WebGL) ----------

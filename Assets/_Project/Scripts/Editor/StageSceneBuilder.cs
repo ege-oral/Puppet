@@ -150,20 +150,31 @@ namespace Puppet.PrototypeEditor
             view.capSprites = sprites;
 
             // ---- The four tasks (free order; list order = the hand's preferred order) ----
+            // Coffee and breakfast are timed: start them, they cook while you shower, come back to finish.
             const float k = 0.85f;
+            var coffee = MakeStation(set.transform, "Coffee", StationKind.Coffee, 3.9f, "Love", k, new TaskSpec
+            {
+                name = "Kettle on", length = 2, beatsPerBalloon = 3f, waitForRelease = false,
+            });
+            MakeTimed(coffee, cook: 14f, window: 16f, "Coffee's ready!", "It boiled over!",
+                new TaskSpec { name = "Pour coffee", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false },
+                new TaskSpec { name = "Mop up coffee", length = 4, cursedIndices = new[] { 1 }, beatsPerBalloon = 2f, waitForRelease = false });
+
+            var breakfast = MakeStation(set.transform, "Breakfast", StationKind.Breakfast, 6.6f, "Laughing", k, new TaskSpec
+            {
+                name = "Crack eggs", length = 3, beatsPerBalloon = 2.5f, waitForRelease = false,
+            });
+            MakeTimed(breakfast, cook: 20f, window: 16f, "Breakfast!", "Burnt...",
+                new TaskSpec { name = "Plate breakfast", length = 3, cursedIndices = new[] { 1 }, beatsPerBalloon = 2.5f, waitForRelease = false },
+                new TaskSpec { name = "Scrape the pan", length = 5, cursedIndices = new[] { 1, 3 }, beatsPerBalloon = 2f, waitForRelease = false });
+
             var stations = new List<Station>
             {
+                coffee,
+                breakfast,
                 MakeStation(set.transform, "Shower", StationKind.Shower, -10.4f, "Happy", k, new TaskSpec
                 {
                     name = "Take shower", keys = new[] { "H", "C", "S" }, patient = true, waitForRelease = true,
-                }),
-                MakeStation(set.transform, "Coffee", StationKind.Coffee, 3.9f, "Love", k, new TaskSpec
-                {
-                    name = "Brew coffee", length = 3, beatsPerBalloon = 3f, waitForRelease = false,
-                }),
-                MakeStation(set.transform, "Breakfast", StationKind.Breakfast, 6.6f, "Laughing", k, new TaskSpec
-                {
-                    name = "Make breakfast", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false,
                 }),
                 MakeStation(set.transform, "Accordion", StationKind.Accordion, -16.2f, "Amazed", k, new TaskSpec
                 {
@@ -209,6 +220,17 @@ namespace Puppet.PrototypeEditor
             { StationKind.Breakfast, "Eggs!" },
             { StationKind.Accordion, "My old friend." },
         };
+
+        static void MakeTimed(Station s, float cook, float window, string readyLine, string burntLine, TaskSpec finish, TaskSpec burnt)
+        {
+            s.timed = true;
+            s.cookSeconds = cook;
+            s.readyWindow = window;
+            s.readyLine = readyLine;
+            s.burntLine = burntLine;
+            s.finishTask = finish;
+            s.burntTask = burnt;
+        }
 
         static Station MakeStation(Transform parent, string name, StationKind kind, float x, string face, float scale, TaskSpec task)
         {

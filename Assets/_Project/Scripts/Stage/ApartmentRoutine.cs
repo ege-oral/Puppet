@@ -12,6 +12,8 @@ namespace Puppet.Apartment
     ///    press Up to do it, or keep walking to leave it for later;
     ///  - the task you stand at glows bright, the hand's preferred next task pulses softly (Guide);
     ///  - starting a task blends the camera in and slides the keyboard up on the same curve;
+    ///  - timed tasks (coffee, breakfast) are started, cook in the background with a timer badge,
+    ///    and are finished when you come back; too late = a harder finishing sequence;
     ///  - when every task is done the front door glows; walk to it to leave.
     /// </summary>
     public class ApartmentRoutine : MonoBehaviour
@@ -24,6 +26,7 @@ namespace Puppet.Apartment
         public ApartmentSet set;
         public RectTransform keyboardRect;
         public SpeechBubble bubble;
+        public AudioSource sfx;
 
         [Header("Tasks (list order = the hand's preferred order)")]
         public List<Station> stations = new();
@@ -46,7 +49,7 @@ namespace Puppet.Apartment
         bool leaving;
         float leaveT;
 
-        public bool AllDone => NextStation() == null;
+        public bool AllDone => AllStationsDone();
 
         void Start()
         {
@@ -56,6 +59,35 @@ namespace Puppet.Apartment
             game.TaskFailed += OnTaskFailed;
             edmund.SetFace(startFace);
             ApplyKeyboard();
+
+            var canvasRoot = keyboardRect != null ? (RectTransform)keyboardRect.parent : null;
+            foreach (var s in stations)
+            {
+                if (!s.timed || canvasRoot == null) continue;
+                var go = new GameObject($"Timer Badge ({s.kind})");
+                go.SetActive(false); // Awake builds the UI: set refs first
+                go.transform.SetParent(transform, false);
+                var badge = go.AddComponent<TaskTimerBadge>();
+                badge.station = s;
+                badge.canvasRoot = canvasRoot;
+                badge.cam = Camera.main;
+                go.SetActive(true);
+                s.BecameReady += OnReady;
+                s.BurntOver += OnBurnt;
+            }
+            if (sfx == null) sfx = gameObject.AddComponent<AudioSource>();
+            ding = ProceduralAudio.Arpeggio(880f, 0.35f);
+            fizzle = ProceduralAudio.Blip(110f, 0.35f, 0.5f);
+        }
+
+        AudioClip ding, fizzle;
+
+        void OnReady(Station s) => sfx.PlayOneShot(ding);
+
+        void OnBurnt(Station s)
+        {
+            sfx.PlayOneShot(fizzle);
+            ScreenShake.Add(0.2f);
         }
 
         void OnDestroy()
@@ -76,7 +108,7 @@ namespace Puppet.Apartment
             if (current == null && !leaving)
                 foreach (var s in stations)
                 {
-                    if (s.Done) continue;
+                    if (!s.Available) continue;
                     float d = Mathf.Abs(x - s.StandX);
                     if (d < s.triggerRange && d < best) { best = d; here = s; }
                 }
@@ -86,7 +118,7 @@ namespace Puppet.Apartment
                 s.SetHighlight(current != null ? 0f : s == here ? 1f : s == guide ? 0.5f : 0f);
 
             // At a task: Edmund says his line; Up starts it. Walking on leaves it for later.
-            if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.line, upKeyHint: true);
+            if (here != null && walker.inputEnabled) bubble?.Show(edmund.transform, here.CurrentLine, upKeyHint: true);
             else bubble?.Hide();
             var kb = UnityEngine.InputSystem.Keyboard.current;
             bool upDown = kb != null && kb.upArrowKey.isPressed;
@@ -116,10 +148,22 @@ namespace Puppet.Apartment
             }
         }
 
+        // The hand's Guide: something ready or burning comes first, then the next untouched task
+        // in list order (so it starts the cooking first and showers while it cooks).
         Station NextStation()
         {
-            foreach (var s in stations) if (!s.Done) return s;
+            Station urgent = null;
+            foreach (var s in stations)
+                if (s.Phase is StationPhase.Ready or StationPhase.Burnt && (urgent == null || s.Phase == StationPhase.Burnt)) urgent = s;
+            if (urgent != null) return urgent;
+            foreach (var s in stations) if (s.Phase == StationPhase.Idle) return s;
             return null;
+        }
+
+        public bool AllStationsDone()
+        {
+            foreach (var s in stations) if (!s.Done) return false;
+            return true;
         }
 
         void StartStation(Station s)
@@ -136,7 +180,7 @@ namespace Puppet.Apartment
         IEnumerator RunWhenFramed(Station s)
         {
             yield return new WaitForSeconds(stageCam.BlendTime * startAtBlend);
-            if (current == s) game.RunTask(s.task);
+            if (current == s) game.RunTask(s.CurrentTask);
         }
 
         void OnTaskFailed(TaskSpec t)
@@ -152,7 +196,7 @@ namespace Puppet.Apartment
             var s = current;
             current = null;
             s.Succeed();
-            edmund.SetFace(s.faceOnDone);
+            if (s.Done) edmund.SetFace(s.faceOnDone);
             walker.holdAtX = null;
             walker.inputEnabled = true;
             stageCam.EndTask();
