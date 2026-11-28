@@ -206,11 +206,12 @@ namespace Puppet.Prototype
                 if (cursedKey) continue;
                 if (KeyGhosting.IsBlocked(heldSoFar, keys[i]))
                 {
-                    var alt = ReplacementKey(keys[i], heldSoFar, keys);
+                    var alt = ReplacementKey(keys[i], heldSoFar, keys, heldSoFar);
                     if (alt.HasValue) keys[i] = alt.Value;
                 }
                 heldSoFar.Add(keys[i]);
             }
+            if (!spec.allAtOnce) MakeChordSafe(keys, spec.cursedIndices);
 
             for (int i = 0; i < keys.Count; i++)
             {
@@ -293,14 +294,22 @@ namespace Puppet.Prototype
 
         static readonly Dictionary<Key, float> keyX = new();
 
-        void Awake()
+        /// <summary>Letters only, positioned like the on-screen typewriter keyboard (PuppetGame.KeyboardLayout).</summary>
+        static void EnsureKeyX()
         {
-            // Letters only, positioned like the on-screen typewriter keyboard (PuppetGame.KeyboardLayout).
-            keyX.Clear();
+            if (keyX.Count > 0) return;
             var rows = PuppetGame.KeyboardLayout.Rows;
             for (int r = 0; r < rows.Length; r++)
             for (int c = 0; c < rows[r].Length; c++)
                 keyX[rows[r][c]] = c + PuppetGame.KeyboardLayout.RowOffsets[r];
+        }
+
+        /// <summary>Every letter a balloon can ask for (for the editor's chord simulator).</summary>
+        public static IReadOnlyCollection<Key> BalloonKeys { get { EnsureKeyX(); return keyX.Keys; } }
+
+        void Awake()
+        {
+            EnsureKeyX();
 
             grabClip = ProceduralAudio.Blip(660f, 0.35f, 0.08f);
             spawnClip = ProceduralAudio.Blip(440f, 0.12f, 0.05f);
@@ -863,7 +872,10 @@ namespace Puppet.Prototype
             KeyGhosting.Record(held, missed.key);
             var used = new List<Key>();
             foreach (var b in balloons) { used.Add(b.originalKey); used.Add(b.key); }
-            var alt = ReplacementKey(missed.key, held, used);
+            var chord = new List<Key>(held);
+            foreach (var b in balloons)
+                if (b != missed && b.kind == BalloonKind.Normal && !chord.Contains(b.key)) chord.Add(b.key);
+            var alt = ReplacementKey(missed.key, held, used, chord);
             if (!alt.HasValue) return false;
 
             if (missed.ghostRerolled)
@@ -896,16 +908,59 @@ namespace Puppet.Prototype
         }
 
         /// <summary>A key close to <paramref name="original"/> (keeps the hand shape) that isn't used and
-        /// isn't known to ghost with <paramref name="held"/>.</summary>
-        Key? ReplacementKey(Key original, List<Key> held, List<Key> used)
+        /// isn't known to ghost with <paramref name="held"/>. With <paramref name="chord"/> (every key that
+        /// will be down together with it), it must also keep that whole chord pressable in any order.</summary>
+        static Key? ReplacementKey(Key original, List<Key> held, List<Key> used, List<Key> chord = null)
         {
+            EnsureKeyX();
             var options = new List<Key>();
+            var test = new List<Key>();
             foreach (var k in keyX.Keys)
-                if (k != original && !used.Contains(k) && !held.Contains(k) && !KeyGhosting.IsBlocked(held, k)) options.Add(k);
+            {
+                if (k == original || used.Contains(k) || held.Contains(k) || KeyGhosting.IsBlocked(held, k)) continue;
+                options.Add(k);
+            }
+            if (chord != null)
+            {
+                var safe = new List<Key>();
+                foreach (var k in options)
+                {
+                    test.Clear();
+                    foreach (var c in chord) if (c != original) test.Add(c);
+                    test.Add(k);
+                    if (KeyGhosting.IsSafeChord(test)) safe.Add(k);
+                }
+                if (safe.Count > 0) options = safe;
+            }
             if (options.Count == 0) return null;
             float x0 = keyX.TryGetValue(original, out var ox) ? ox : 0f;
             options.Sort((a, b) => Mathf.Abs(keyX[a] - x0).CompareTo(Mathf.Abs(keyX[b] - x0)));
             return options[UnityEngine.Random.Range(0, Mathf.Min(4, options.Count))];
+        }
+
+        /// <summary>
+        /// The letters to hold (everything but the cursed ones) end up down together, so they must work
+        /// as one chord in any press order. Swap out any letter the others would block.
+        /// </summary>
+        public static void MakeChordSafe(List<Key> keys, int[] cursedIndices)
+        {
+            bool Cursed(int i) => cursedIndices != null && Array.IndexOf(cursedIndices, i) >= 0;
+            var chord = new List<Key>();
+            for (int pass = 0; pass < 4; pass++)
+            {
+                chord.Clear();
+                for (int i = 0; i < keys.Count; i++) if (!Cursed(i)) chord.Add(keys[i]);
+                if (KeyGhosting.IsSafeChord(chord)) return;
+                for (int i = keys.Count - 1; i >= 0; i--)
+                {
+                    if (Cursed(i)) continue;
+                    var rest = new List<Key>();
+                    for (int j = 0; j < keys.Count; j++) if (j != i && !Cursed(j)) rest.Add(keys[j]);
+                    if (!KeyGhosting.IsBlocked(rest, keys[i])) continue;
+                    var alt = ReplacementKey(keys[i], new List<Key>(), keys, chord);
+                    if (alt.HasValue) { keys[i] = alt.Value; break; }
+                }
+            }
         }
 
         bool IsHeldOrSwapping(Key k)
@@ -1021,37 +1076,82 @@ namespace Puppet.Prototype
             int target = held[UnityEngine.Random.Range(0, held.Count)];
             Key from = balloons[target].originalKey;
 
-            // The other letters still held during the swap: the new letter must not ghost with them.
-            var othersHeld = new List<Key>();
-            foreach (int h in held) if (h != target) othersHeld.Add(balloons[h].originalKey);
+            // Every letter that gets held in this sequence, the old one included (players overlap
+            // the swap): the new letter must keep that whole chord pressable.
+            var chord = new List<Key>();
+            foreach (var b in balloons) if (b.kind == BalloonKind.Normal) chord.Add(b.originalKey);
 
+            var swapTo = PickSwapKey(from, chord, used, minJump, PressedNow());
+            if (!swapTo.HasValue) return;
+            steps.Insert(at, new Step { type = StepType.Swap, balloon = target, swapTo = swapTo.Value });
+        }
+
+        List<Key> PressedNow()
+        {
+            var down = new List<Key>();
+            if (kbNow == null) return down;
+            foreach (var k in keyX.Keys) if (kbNow[k].isPressed) down.Add(k);
+            return down;
+        }
+
+        /// <summary>A far letter to move <paramref name="from"/> to, safe with the whole <paramref name="chord"/>.</summary>
+        public static Key? PickSwapKey(Key from, List<Key> chord, List<Key> used, float minJump, ICollection<Key> down)
+        {
+            EnsureKeyX();
             var far = new List<Key>();
             var any = new List<Key>();
+            var test = new List<Key>(chord) { from };
             foreach (var k in keyX.Keys)
             {
-                if (used.Contains(k) || (kbNow != null && kbNow[k].isPressed)) continue;
-                if (KeyGhosting.IsBlocked(othersHeld, k)) continue;
+                if (used.Contains(k) || chord.Contains(k) || (down != null && down.Contains(k))) continue;
+                test.Add(k);
+                bool safe = KeyGhosting.IsSafeChord(test);
+                test.RemoveAt(test.Count - 1);
+                if (!safe) continue;
                 any.Add(k);
                 if (Mathf.Abs(keyX[k] - keyX[from]) >= minJump) far.Add(k);
             }
             var pool = far.Count > 0 ? far : any;
-            if (pool.Count == 0) return;
-
-            steps.Insert(at, new Step { type = StepType.Swap, balloon = target, swapTo = pool[UnityEngine.Random.Range(0, pool.Count)] });
+            if (pool.Count == 0) return null;
+            return pool[UnityEngine.Random.Range(0, pool.Count)];
         }
+
+        List<Key> ZigZag(int length) => ZigZagKeys(length, minJump, PressedNow());
 
         /// <summary>
         /// Zig-zag across the physical keyboard: each letter is on the opposite side of the
-        /// previous one, at least <see cref="minJump"/> key-widths away, so hands cross.
+        /// previous one, at least <paramref name="minJump"/> key-widths away, so hands cross.
+        /// The whole set must work as one chord (any press order), also with the keys in
+        /// <paramref name="down"/> that the player is still holding from before.
         /// </summary>
-        List<Key> ZigZag(int length)
+        public static List<Key> ZigZagKeys(int length, float minJump, ICollection<Key> down)
         {
+            EnsureKeyX();
             // Skip keys the player is still holding from the previous sequence.
             var all = new List<Key>();
             foreach (var k in keyX.Keys)
-                if (kbNow == null || !kbNow[k].isPressed) all.Add(k);
+                if (down == null || !down.Contains(k)) all.Add(k);
             if (all.Count < length) all = new List<Key>(keyX.Keys);
+
+            List<Key> best = null;
+            var withDown = new List<Key>();
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                var result = ZigZagOnce(all, length, minJump, down);
+                if (result.Count < length || !KeyGhosting.IsSafeChord(result)) { if (best == null || result.Count > best.Count) best = result; continue; }
+                withDown.Clear();
+                withDown.AddRange(result);
+                if (down != null) foreach (var k in down) if (!withDown.Contains(k)) withDown.Add(k);
+                if (KeyGhosting.IsSafeChord(withDown)) return result;
+                best = result; // safe on its own: fine once the old keys are let go
+            }
+            return best;
+        }
+
+        static List<Key> ZigZagOnce(List<Key> all, int length, float minJump, ICollection<Key> down)
+        {
             var result = new List<Key>();
+            var context = new List<Key>(); // result + keys still down
             float minX = float.MaxValue, maxX = float.MinValue;
             foreach (var x in keyX.Values) { minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); }
             float mid = (minX + maxX) * 0.5f;
@@ -1064,13 +1164,16 @@ namespace Puppet.Prototype
             int guard = 0;
             while (result.Count < length && guard++ < 50)
             {
+                context.Clear();
+                context.AddRange(result);
+                if (down != null) foreach (var k in down) if (!context.Contains(k)) context.Add(k);
                 float prev = keyX[result[^1]];
                 for (float jump = minJump; jump >= 0f; jump -= 1f)
                 {
                     candidates.Clear();
                     foreach (var k in all)
                     {
-                        if (result.Contains(k) || KeyGhosting.IsBlocked(result, k)) continue;
+                        if (result.Contains(k) || KeyGhosting.IsBlocked(context, k)) continue;
                         float dx = (keyX[k] - prev) * dir;
                         if (dx >= jump && dx > 0f) candidates.Add(k);
                     }

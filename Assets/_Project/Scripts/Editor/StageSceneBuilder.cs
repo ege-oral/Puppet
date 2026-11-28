@@ -76,13 +76,14 @@ namespace Puppet.PrototypeEditor
             street.judgeSprite = LoadSprite("Assets/_Game/Art/Characters/Judge.png");
             street.streetSprite = LoadSprite("Assets/_Game/Art/Backgrounds/BG_Street.png");
             street.streetRightSprite = LoadSprite("Assets/_Game/Art/Backgrounds/BG_StreetRight.png");
+            street.paintedFloor = LoadRepeatingTexture(PaintedDir + "Street/StreetFloor.png");
+            street.landingX = -12f; // Mortimer's pawnshop
             street.boothSprite = LoadSprite(PropsDir + "Prop_ContestBooth.png");
             street.posterSprite = LoadSprite(PropsDir + "Prop_ContestPoster.png");
             street.hatSprite = LoadSprite(PropsDir + "Prop_HatCoins.png");
             street.transform.position = new Vector3(120f, 0f, 0f);
             street.minX = -14f;
             street.maxX = 14f;
-            street.landingX = 0.5f;
             street.exitOnLeft = false;
             street.exitOpen = true;
             street.endsDay = true;
@@ -485,6 +486,20 @@ namespace Puppet.PrototypeEditor
                 if (sp == null && n == "Coworker3") sp = LoadSprite("Assets/_Game/Art/Characters/Coworker1.png");
                 if (sp != null) set.coworkerSprites.Add(sp);
             }
+        }
+
+        /// <summary>A texture set up to repeat (floors).</summary>
+        static Texture2D LoadRepeatingTexture(string path)
+        {
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp &&
+                (imp.textureType != TextureImporterType.Default || imp.wrapMode != TextureWrapMode.Repeat || !imp.mipmapEnabled))
+            {
+                imp.textureType = TextureImporterType.Default;
+                imp.wrapMode = TextureWrapMode.Repeat;
+                imp.mipmapEnabled = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         static Sprite LoadSprite(string path) => AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
