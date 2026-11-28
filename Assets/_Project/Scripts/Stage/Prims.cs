@@ -104,8 +104,51 @@ namespace Puppet.Apartment
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.color = c;
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = WorldTextMaterial(font);
             return tm;
+        }
+
+        static Shader worldText;
+        static bool listeningForFonts;
+        static readonly Dictionary<Font, Material> textMats = new();
+
+        /// <summary>
+        /// The font's look, but depth-tested: the default font material (GUI/Text Shader) ignores depth
+        /// outside the GUI, so world labels drew through everything in front of them.
+        /// </summary>
+        public static Material WorldTextMaterial(Font f)
+        {
+            if (f == null) return null;
+            if (textMats.TryGetValue(f, out var m) && m != null)
+            {
+                m.mainTexture = f.material.mainTexture;
+                return m;
+            }
+            if (worldText == null) worldText = Resources.Load<Shader>("Shaders/WorldText");
+            if (worldText == null) return f.material;
+            if (!listeningForFonts)
+            {
+                // Dynamic fonts can swap their atlas when new characters show up (a new day on the calendar).
+                Font.textureRebuilt += font =>
+                {
+                    if (font != null && textMats.TryGetValue(font, out var mat) && mat != null) mat.mainTexture = font.material.mainTexture;
+                };
+                listeningForFonts = true;
+            }
+            m = new Material(worldText) { name = $"World Text ({f.name})", mainTexture = f.material.mainTexture };
+            textMats[f] = m;
+            return m;
+        }
+
+        /// <summary>Put every label under <paramref name="root"/> on the depth-tested text material
+        /// (labels baked into the scene before it existed still use the font's own).</summary>
+        public static void UseWorldText(Transform root)
+        {
+            foreach (var tm in root.GetComponentsInChildren<TextMesh>(true))
+            {
+                var mr = tm.GetComponent<MeshRenderer>();
+                if (mr != null && tm.font != null) mr.sharedMaterial = WorldTextMaterial(tm.font);
+            }
         }
 
         public static Light PointLight(Transform parent, Vector3 pos, Color c, float range, float intensity)

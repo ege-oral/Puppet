@@ -49,7 +49,11 @@ namespace Puppet.Apartment
         /// <summary>The set's geometry exists (baked into the scene by the builder, or built at Play).</summary>
         public bool Built => built;
 
-        protected virtual void Awake() => EnsureBuilt();
+        protected virtual void Awake()
+        {
+            EnsureBuilt();
+            Prims.UseWorldText(transform); // labels respect depth (no text through door posts)
+        }
 
         public void EnsureBuilt()
         {
