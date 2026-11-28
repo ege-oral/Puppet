@@ -34,8 +34,14 @@ namespace Puppet.Prototype
         public float follow = 0.05f;
         public float shadowFollow = 0.12f;
 
+        [Header("Escalation (the hand gets angrier each day)")]
+        [Tooltip("0 = calm (Day 1) .. 1 = furious (Day 3): redder, a bigger darker shadow, a tremble.")]
+        [Range(0f, 1f)] public float anger;
+        public Color angrySkin = new(1f, 0.62f, 0.55f);
+
         Transform bar;
         SpriteRenderer hand, shadow;
+        float jerk, baseShadowScale;
         Vector3 vel, shadowVel;
         float lastX;
 
@@ -59,8 +65,12 @@ namespace Puppet.Prototype
                 shadow.sortingOrder = -10;
                 shadow.transform.localScale = Vector3.one * shadowScale;
             }
+            baseShadowScale = shadowScale;
             Snap();
         }
+
+        /// <summary>A sharp upward tug (the hand yanks the strings).</summary>
+        public void Jerk() => jerk = 1f;
 
         void Snap()
         {
@@ -80,7 +90,11 @@ namespace Puppet.Prototype
             float dt = Mathf.Max(Time.deltaTime, 0.0001f);
 
             var t = hand.transform;
-            t.position = Vector3.SmoothDamp(t.position, GripPoint(), ref vel, follow);
+            jerk = Mathf.MoveTowards(jerk, 0f, dt * 3f);
+            // Anger: a fine tremble, and the jerk kicks the hand up before it settles.
+            var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger);
+            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * (jerk * jerk * 0.5f), ref vel, follow);
+            hand.color = Color.Lerp(Color.white, angrySkin, anger);
             // The wrist trails the motion a little: dragging right tilts the hand left.
             float vx = (bar.position.x - lastX) / dt;
             lastX = bar.position.x;
@@ -91,9 +105,11 @@ namespace Puppet.Prototype
             {
                 shadow.transform.position = Vector3.SmoothDamp(shadow.transform.position, ShadowPoint(t.position), ref shadowVel, shadowFollow);
                 shadow.transform.rotation = t.rotation;
+                shadow.transform.localScale = Vector3.one * baseShadowScale * (1f + 0.35f * anger);
                 // Lifted off the floor (set changes) there is no wall behind him: the shadow fades.
                 float lifted = rig.transform.position.y;
-                shadow.color = new Color(0f, 0f, 0f, shadowAlpha * Mathf.Clamp01(1f - lifted / 1.5f));
+                float alpha = Mathf.Lerp(shadowAlpha, Mathf.Min(0.8f, shadowAlpha * 1.4f), anger);
+                shadow.color = new Color(0f, 0f, 0f, alpha * Mathf.Clamp01(1f - lifted / 1.5f));
             }
         }
 

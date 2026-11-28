@@ -309,6 +309,14 @@ namespace Puppet.PrototypeEditor
             hand.rig = rig;
             hand.wallZ = 2.42f;
 
+            // Day 2+: the hand stops just guiding (each move is a toggle for playtests).
+            var interference = new GameObject("Hand Interference").AddComponent<HandInterference>();
+            interference.walker = walker;
+            interference.edmund = rig;
+            interference.hand = hand;
+            interference.routine = routine;
+            interference.director = director;
+
             EditorSceneManager.SaveScene(scene, ScenePath);
 
             // The stage goes first in the build.

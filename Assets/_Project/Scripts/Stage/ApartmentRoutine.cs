@@ -60,6 +60,10 @@ namespace Puppet.Apartment
         Transform heldAccordion;
 
         public bool AllDone => AllStationsDone();
+        /// <summary>The task the hand wants next (its Guide), or null.</summary>
+        public Station GuideStation => Night ? bedStation : NextStation();
+        /// <summary>A task is in progress.</summary>
+        public bool Busy => current != null || externalTask;
         /// <summary>The accordion Edmund carries (after cleaning it), or null.</summary>
         public Transform HeldAccordion => heldAccordion;
         /// <summary>Something else (the street performance) is using the keyboard: keep it up.</summary>
