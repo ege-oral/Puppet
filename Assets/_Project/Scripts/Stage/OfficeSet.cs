@@ -69,6 +69,15 @@ namespace Puppet.Apartment
         Sprite M(string n) => managerSprites.Find(x => x != null && x.name == n);
         bool IsPainted => painted && P("Wall") != null && paintedFloor != null;
 
+        protected override void Awake()
+        {
+            base.Awake();
+            // Coworkers come alive at Play (painted-rope strings, heads that watch Edmund from Day 2).
+            foreach (Transform c in transform)
+                if (c.name.StartsWith("Coworker ") && c.GetComponent<CoworkerPuppet>() == null)
+                    c.gameObject.AddComponent<CoworkerPuppet>();
+        }
+
         protected override void Build()
         {
             var r = transform;
