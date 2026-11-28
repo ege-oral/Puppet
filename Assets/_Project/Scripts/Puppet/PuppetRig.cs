@@ -51,6 +51,17 @@ namespace Puppet.Prototype
         public float legRaiseAngle = 60f;
         public float response = 14f;
 
+        [Header("Idle (standing still: a marionette is never quite still)")]
+        public bool idleMotion = true;
+        [Tooltip("Seconds of standing still (no walking, no keys) before the idle sway fades in.")]
+        public float idleDelay = 0.4f;
+        [Tooltip("How far the whole puppet swings from its head string (degrees).")]
+        public float idleSway = 2.5f;
+        [Tooltip("How far the dangling arms / legs swing (degrees).")]
+        public float idleArmSwing = 5f, idleLegSwing = 2.5f;
+        [Tooltip("Seconds between little string tugs (the hand adjusting its grip): min, max.")]
+        public Vector2 idleTugInterval = new(2.5f, 5f);
+
         /// <summary>0..1 set by a walker: legs kick alternately and the body hops like a marionette.</summary>
         [System.NonSerialized] public float walk;
         float walkPhase;
@@ -67,8 +78,15 @@ namespace Puppet.Prototype
 
         Transform body, head, headTip, barRoot;
         float bounce, slump;
+        float idle, stillFor, idleSeed, nextTug;
+        readonly float[] tug = new float[4];
 
-        void Awake() => Build();
+        void Awake()
+        {
+            Build();
+            idleSeed = Random.value * 100f; // NPC puppets don't sway in lockstep
+            nextTug = Random.Range(idleTugInterval.x, idleTugInterval.y);
+        }
 
         // The three story strings: bronze (left arm), silver (right arm), gold (head).
         static readonly int[] CutOrder = { (int)Limb.LeftArm, (int)Limb.RightArm, 4 };
@@ -147,6 +165,27 @@ namespace Puppet.Prototype
                     if (kb[key].isPressed && KeyLayout.TryGetLimb(key, out var limb))
                         pressed[(int)limb]++;
 
+            // Idle: fades in after a moment of standing still with no keys down.
+            bool anyKey = pressed[0] + pressed[1] + pressed[2] + pressed[3] > 0;
+            bool still = idleMotion && walk < 0.05f && !anyKey && !fullyFree;
+            stillFor = still ? stillFor + dt : 0f;
+            idle = Mathf.MoveTowards(idle, stillFor > idleDelay ? 1f : 0f, dt * (stillFor > idleDelay ? 1.2f : 4f));
+            float it = Time.time + idleSeed;
+            // The hand's grip drifts: a slow, uneven pendulum (two sines so it never loops visibly).
+            float swing = Mathf.Sin(it * 0.9f) + 0.4f * Mathf.Sin(it * 2.3f + 1f);
+            float swingLag = Mathf.Sin(it * 0.9f - 0.7f) + 0.4f * Mathf.Sin(it * 2.3f + 0.3f); // the body follows the bar late
+            // Now and then one string gets a little tug.
+            if (idle > 0.5f)
+            {
+                nextTug -= dt;
+                if (nextTug <= 0f)
+                {
+                    nextTug = Random.Range(idleTugInterval.x, idleTugInterval.y);
+                    tug[Random.Range(0, 4)] = 1f;
+                }
+            }
+            for (int i = 0; i < 4; i++) tug[i] = Mathf.MoveTowards(tug[i], 0f, dt * 2.2f);
+
             float k = 1f - Mathf.Exp(-response * dt);
             float danceBeat = clock != null && clock.IsRunning ? (float)clock.Beat : Time.time * 1.25f;
             walkPhase += dt * 9f * walk;
@@ -161,11 +200,15 @@ namespace Puppet.Prototype
                 }
                 // A freed limb ignores the keys and dances to the beat on its own.
                 if (freeLimb[i]) target = 0.35f + 0.3f * Mathf.Sin(danceBeat * Mathf.PI + i * 1.7f);
+                // Idle tug: a quick lift that drops back (sin bump over the tug's life).
+                else target = Mathf.Max(target, idle * Mathf.Sin(tug[i] * Mathf.PI) * 0.12f);
                 amount[i] = Mathf.Lerp(amount[i], target, k);
 
                 bool isLeft = i == (int)Limb.LeftArm || i == (int)Limb.LeftLeg;
                 bool isArm = i == (int)Limb.LeftArm || i == (int)Limb.RightArm;
                 float angle = (isArm ? armRaiseAngle : legRaiseAngle) * amount[i] * (isLeft ? -1f : 1f);
+                // Dangling limbs swing loosely, each a little behind the body.
+                angle += idle * (isArm ? idleArmSwing : idleLegSwing) * Mathf.Sin(it * 0.9f - 1.2f - i * 0.35f + (isLeft ? 0f : 0.5f));
                 pivots[i].localRotation = Quaternion.Euler(0f, 0f, angle);
             }
 
@@ -181,14 +224,21 @@ namespace Puppet.Prototype
             slump = Mathf.MoveTowards(slump, 0f, dt * 2.5f);
 
             float hop = walk * Mathf.Abs(Mathf.Sin(walkPhase)) * 0.18f;
-            body.localPosition = new Vector3(0f, bob + hop + bounce * 0.25f - slump * 0.3f, 0f);
-            // Flat sprites tilt on Z; the 3D placeholder nods on X.
-            head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f) : Quaternion.Euler(slump * 30f, 0f, 0f);
+            // Idle: hangs from the head string, so it swings around the neck, not the feet; a slow breath
+            // lifts it a hair (the hand's arm rising and settling).
+            float breath = idle * (Mathf.Sin(it * 1.6f) * 0.5f + 0.5f) * 0.035f;
+            var hang = new Vector3(0f, head.localPosition.y, 0f);
+            var swayRot = Quaternion.Euler(0f, 0f, idle * idleSway * swingLag);
+            body.localRotation = swayRot;
+            body.localPosition = new Vector3(0f, bob + hop + bounce * 0.25f - slump * 0.3f + breath, 0f) + (hang - swayRot * hang);
+            // Flat sprites tilt on Z; the 3D placeholder nods on X. Idle: the head lolls a little on its string.
+            float loll = idle * 3f * Mathf.Sin(it * 0.55f + 2f);
+            head.localRotation = spriteMode ? Quaternion.Euler(0f, 0f, -slump * 14f + loll) : Quaternion.Euler(slump * 30f, 0f, loll);
 
-            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f;
+            float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 3f * swing;
             barRoot.localRotation = Quaternion.Euler(0f, barSpin, tilt);
             if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
-            barRoot.localPosition = new Vector3(0f, 6.5f + bob * 0.5f + bounce * 0.15f + barLift, 0f);
+            barRoot.localPosition = new Vector3(idle * 0.06f * swing, 6.5f + bob * 0.5f + bounce * 0.15f + barLift + breath * 1.5f, 0f);
         }
 
         void LateUpdate()
