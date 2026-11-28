@@ -145,6 +145,7 @@ namespace Puppet.PrototypeEditor
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = cam;
             canvas.planeDistance = 1f; // in front of the closest foreground silhouette
+            canvas.sortingOrder = 100; // over every world sprite (the hand is order 17)
             var scaler = canvas.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
@@ -286,6 +287,7 @@ namespace Puppet.PrototypeEditor
             contest.director = director;
             contest.performance = perform;
             contest.shop = shop;
+            contest.canvasRoot = (RectTransform)canvas.transform;
 
             // The office: Grimsby's memos (command words) + signing his papers (Signature).
             var sigGo = new GameObject("Signature");

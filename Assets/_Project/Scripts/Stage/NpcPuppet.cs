@@ -27,6 +27,24 @@ namespace Puppet.Apartment
             return root;
         }
 
+        /// <summary>The contest judge: plum coat, a gold mayoral chain, white side-whiskers, bowler hat.</summary>
+        public static Transform Judge(Transform parent, Vector3 localPos)
+        {
+            var root = Root("The Judge", parent, localPos);
+            Prims.Box(root, "Legs", new Vector3(0f, 0.38f, 0f), new Vector3(0.38f, 0.76f, 0.28f), new Color(0.18f, 0.16f, 0.2f));
+            Prims.Box(root, "Coat", new Vector3(0f, 1.1f, 0f), new Vector3(0.75f, 0.85f, 0.4f), new Color(0.38f, 0.16f, 0.32f));
+            Prims.Box(root, "Chain", new Vector3(0f, 1.3f, -0.21f), new Vector3(0.5f, 0.06f, 0.02f), new Color(0.95f, 0.78f, 0.3f));
+            Prims.Box(root, "Medal", new Vector3(0f, 1.18f, -0.22f), new Vector3(0.14f, 0.14f, 0.02f), new Color(0.95f, 0.78f, 0.3f), PrimitiveType.Cylinder)
+                .localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Prims.Box(root, "Head", new Vector3(0f, 1.75f, 0f), new Vector3(0.42f, 0.44f, 0.36f), new Color(0.9f, 0.74f, 0.62f));
+            Prims.Box(root, "WhiskerL", new Vector3(-0.23f, 1.66f, -0.05f), new Vector3(0.08f, 0.22f, 0.2f), new Color(0.95f, 0.95f, 0.93f));
+            Prims.Box(root, "WhiskerR", new Vector3(0.23f, 1.66f, -0.05f), new Vector3(0.08f, 0.22f, 0.2f), new Color(0.95f, 0.95f, 0.93f));
+            Prims.Box(root, "HatBrim", new Vector3(0f, 2.0f, 0f), new Vector3(0.56f, 0.03f, 0.46f), new Color(0.12f, 0.1f, 0.1f));
+            Prims.Box(root, "HatCrown", new Vector3(0f, 2.12f, 0f), new Vector3(0.4f, 0.22f, 0.36f), new Color(0.12f, 0.1f, 0.1f), PrimitiveType.Sphere);
+            Strings(root, new[] { -0.3f, 0f, 0.3f }, 2.3f);
+            return root;
+        }
+
         static Transform Root(string name, Transform parent, Vector3 localPos)
         {
             var root = new GameObject(name).transform;

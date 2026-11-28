@@ -54,6 +54,14 @@ namespace Puppet.Apartment
         public bool PlayedToday { get; private set; }
 
         int phraseIndex;
+        List<TaskSpec> active;
+        System.Action<float> contestDone;
+        float contestSum;
+        int contestCount;
+        /// <summary>This show is the Day 3 contest: no coins, an applause score instead.</summary>
+        public bool ContestMode { get; private set; }
+        /// <summary>Live contest score 0..1: bellows accuracy over the finished phrases + the current one.</summary>
+        public float ContestScore => (contestSum + (Playing ? bellows.PhraseAccuracy : 0f)) / Mathf.Max(1, contestCount + (Playing ? 1 : 0));
         List<TaskSpec> Today => director != null && director.Day >= 2 ? phrasesDay2 : phrases;
         Coroutine performing;
         Vector3 accordionBase;
@@ -89,7 +97,7 @@ namespace Puppet.Apartment
             float x = walker.transform.position.x;
             float spot = street.BuskingSpot.position.x;
             bool onStreet = walker.set == street;
-            bool here = onStreet && !Playing && !PlayedToday && walker.inputEnabled && Mathf.Abs(x - spot) < triggerRange;
+            bool here = onStreet && !Playing && !ContestMode && !PlayedToday && walker.inputEnabled && Mathf.Abs(x - spot) < triggerRange;
             if (here) { bubble.Show(edmund.transform, line, upKeyHint: true); shownByMe = true; }
             else if (shownByMe) { bubble.Hide(); shownByMe = false; }
 
@@ -136,24 +144,37 @@ namespace Puppet.Apartment
             if (routine != null) routine.externalTask = true; // keyboard slides up
             game.EnsureMusic();
             bellows.Begin();
+            active = ContestMode ? active : Today;
             yield return new WaitForSeconds(stageCam.BlendTime * 0.6f);
             phraseIndex = 0;
             NextPhrase();
         }
 
+        /// <summary>The Day 3 contest: same show (bellows + melody) at the contest spot, scored, no coins.</summary>
+        public void StartContest(float spot, List<TaskSpec> contestPhrases, System.Action<float> done)
+        {
+            if (Playing) return;
+            ContestMode = true;
+            active = contestPhrases;
+            contestDone = done;
+            contestSum = 0f;
+            contestCount = 0;
+            performing = StartCoroutine(Perform(spot));
+        }
+
         void NextPhrase()
         {
             if (!Playing) return;
-            if (phraseIndex >= Today.Count) { Stop(finished: true); return; }
+            if (phraseIndex >= active.Count) { Stop(finished: true); return; }
             bellows.ResetPhrase();
-            game.RunTask(Today[phraseIndex]);
+            game.RunTask(active[phraseIndex]);
         }
 
         void OnPhraseDone(TaskSpec t)
         {
-            if (!Playing || phraseIndex >= Today.Count || t != Today[phraseIndex]) return;
-            int coins = Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, bellows.PhraseAccuracy));
-            StartCoroutine(DropCoins(coins));
+            if (!Playing || phraseIndex >= active.Count || t != active[phraseIndex]) return;
+            if (ContestMode) { contestSum += bellows.PhraseAccuracy; contestCount++; }
+            else StartCoroutine(DropCoins(Mathf.RoundToInt(Mathf.Lerp(coinsMin, coinsMax, bellows.PhraseAccuracy))));
             phraseIndex++;
             NextPhrase();
         }
@@ -170,6 +191,15 @@ namespace Puppet.Apartment
             if (routine != null) routine.externalTask = false;
             walker.holdAtX = null;
             walker.inputEnabled = true;
+            if (ContestMode)
+            {
+                // The contest reports back (score, or -1 = walked off) and decides what happens.
+                ContestMode = false;
+                var done = contestDone;
+                contestDone = null;
+                done?.Invoke(finished ? contestSum / Mathf.Max(1, contestCount) : -1f);
+                return;
+            }
             PlayedToday = true; // one show a day (walking off mid-song counts too)
             if (finished)
             {
