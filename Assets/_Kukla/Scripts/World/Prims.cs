@@ -63,6 +63,82 @@ namespace Kukla
 
         public static Color Shade(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
 
+        // ---------------------------------------------------------------- Sprite yardımcıları
+
+        static Sprite white;
+
+        /// <summary>1x1 birimlik beyaz sprite (renklendirilip ölçeklenir).</summary>
+        public static Sprite White
+        {
+            get
+            {
+                if (white == null) white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+                return white;
+            }
+        }
+
+        public static Transform SpriteBox(Transform parent, string name, Vector3 pos, Vector2 size, Color c, int order)
+        {
+            var sr = new GameObject(name).AddComponent<SpriteRenderer>();
+            sr.transform.SetParent(parent, false);
+            sr.transform.localPosition = pos;
+            sr.transform.localScale = new Vector3(size.x, size.y, 1f);
+            sr.sprite = White;
+            sr.color = c;
+            sr.sortingOrder = order;
+            return sr.transform;
+        }
+
+        /// <summary>
+        /// Sprite'ı, görseldeki anchor noktası (0-1, sol alttan) pos'a gelecek ve yüksekliği height birim olacak şekilde koyar.
+        /// Dönen kök nesne anchor noktasındadır (döndürme/ölçekleme o noktadan olur).
+        /// </summary>
+        public static Transform SpriteAt(Transform parent, string name, Sprite s, Vector3 pos, float height, int order,
+            Vector2 anchor, out SpriteRenderer sr)
+        {
+            var root = Empty(parent, name, pos);
+            sr = new GameObject(s != null ? s.name : name).AddComponent<SpriteRenderer>();
+            sr.transform.SetParent(root, false);
+            sr.sprite = s;
+            sr.sortingOrder = order;
+            if (s == null) return root;
+            float native = s.rect.height / s.pixelsPerUnit;
+            float scale = height / native;
+            sr.transform.localScale = Vector3.one * scale;
+            var anchorPx = new Vector2(anchor.x * s.rect.width, anchor.y * s.rect.height);
+            sr.transform.localPosition = (Vector3)((s.pivot - anchorPx) / s.pixelsPerUnit * scale);
+            return root;
+        }
+
+        /// <summary>a'dan b'ye ip (ip görseli döşenerek). Görsel yoksa düz renk şerit.</summary>
+        public static Transform RopeSprite(Transform parent, Vector3 a, Vector3 b, float width, Sprite rope, Color c, int order)
+        {
+            var sr = new GameObject("Ip").AddComponent<SpriteRenderer>();
+            var t = sr.transform;
+            t.SetParent(parent, false);
+            Vector3 d = b - a;
+            t.position = (a + b) * 0.5f;
+            t.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
+            sr.sortingOrder = order;
+            sr.color = c;
+            if (rope != null)
+            {
+                sr.sprite = rope;
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.tileMode = SpriteTileMode.Continuous;
+                float natural = rope.rect.width / rope.pixelsPerUnit;
+                float scale = width / natural;
+                t.localScale = Vector3.one * scale;
+                sr.size = new Vector2(natural, d.magnitude / scale);
+            }
+            else
+            {
+                sr.sprite = White;
+                t.localScale = new Vector3(width, d.magnitude, 1f);
+            }
+            return t;
+        }
+
         public static Transform Empty(Transform parent, string name, Vector3 localPos)
         {
             var t = new GameObject(name).transform;

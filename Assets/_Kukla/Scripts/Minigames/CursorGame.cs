@@ -18,7 +18,6 @@ namespace Kukla
         enum Meddle { None, Drift, Jitter, Reverse, Heavy }
 
         static readonly Vector2 Start = new Vector2(0f, -360f);
-        static readonly Vector2 FilePos = new Vector2(0f, 330f);
         static readonly Vector2 Bounds = new Vector2(780f, 430f);
 
         public static IEnumerator Run(Game g, UiScreen screen, string safeCode)
@@ -26,19 +25,36 @@ namespace Kukla
             var area = screen.Area;
             var ui = g.Ui;
 
-            // Masaüstü
-            var taskbar = UiKit.Img(screen.Inner, "Taskbar", new Color(0.12f, 0.12f, 0.16f, 0.95f), new Vector2(0, 46), Vector2.zero);
-            taskbar.rectTransform.anchorMin = new Vector2(0, 0);
-            taskbar.rectTransform.anchorMax = new Vector2(1, 0);
-            taskbar.rectTransform.pivot = new Vector2(0.5f, 0f);
-            taskbar.rectTransform.anchoredPosition = Vector2.zero;
-            UiKit.Txt(taskbar.transform, "  BAŞLAT", 22, Color.white, new Vector2(200, 46), new Vector2(-820, 0), TextAnchor.MiddleLeft);
-            UiKit.Txt(area, "Kullanıcı: YÖNETİCİ", 22, new Color(1, 1, 1, 0.6f), new Vector2(400, 30), new Vector2(-600, 410), TextAnchor.MiddleLeft);
-
-            var folder = UiKit.Img(area, "File", new Color(1f, 0.85f, 0.35f), new Vector2(100, 76), FilePos);
-            UiKit.Img(folder.transform, "Tab", new Color(0.95f, 0.75f, 0.25f), new Vector2(44, 14), new Vector2(-28, 44));
-            UiKit.Txt(area, "GİZLİ.txt", 24, Color.white, new Vector2(200, 30), FilePos + new Vector2(0, -62));
-            var fileRect = new Rect(FilePos - new Vector2(65, 70), new Vector2(130, 140));
+            // Masaüstü. Görsel varsa klasör ve görev çubuğu zaten çizili: tıklama alanı çizili klasöre hizalanır.
+            bool art = KuklaArt.I.mgDesktop != null;
+            Vector2 FilePos = art ? new Vector2(-6f, 263f) : new Vector2(0f, 330f);
+            Image folder;
+            Color folderIdle, folderHover;
+            if (art)
+            {
+                // Görseldeki imleci arka plan rengiyle kapat (ekranda iki imleç olmasın)
+                UiKit.Img(area, "HidePaintedCursor", new Color(0.096f, 0.19f, 0.447f), new Vector2(62, 92), new Vector2(54, 206));
+                folderIdle = new Color(1f, 0.95f, 0.6f, 0f);
+                folderHover = new Color(1f, 0.95f, 0.6f, 0.35f);
+                folder = UiKit.Img(area, "FileGlow", folderIdle, new Vector2(140, 120), FilePos);
+            }
+            else
+            {
+                var taskbar = UiKit.Img(screen.Inner, "Taskbar", new Color(0.12f, 0.12f, 0.16f, 0.95f), new Vector2(0, 46), Vector2.zero);
+                taskbar.rectTransform.anchorMin = new Vector2(0, 0);
+                taskbar.rectTransform.anchorMax = new Vector2(1, 0);
+                taskbar.rectTransform.pivot = new Vector2(0.5f, 0f);
+                taskbar.rectTransform.anchoredPosition = Vector2.zero;
+                UiKit.Txt(taskbar.transform, "  BAŞLAT", 22, Color.white, new Vector2(200, 46), new Vector2(-820, 0), TextAnchor.MiddleLeft);
+                folderIdle = new Color(1f, 0.85f, 0.35f);
+                folderHover = new Color(1f, 0.95f, 0.6f);
+                folder = UiKit.Img(area, "File", folderIdle, new Vector2(100, 76), FilePos);
+                UiKit.Img(folder.transform, "Tab", new Color(0.95f, 0.75f, 0.25f), new Vector2(44, 14), new Vector2(-28, 44));
+            }
+            UiKit.Txt(area, "Kullanıcı: YÖNETİCİ", 22, new Color(1, 1, 1, 0.6f), new Vector2(400, 30), new Vector2(-560, 410), TextAnchor.MiddleLeft);
+            var fileLabel = UiKit.Txt(area, "GİZLİ.txt", 24, Color.white, new Vector2(200, 30), FilePos + new Vector2(0, -68));
+            UiKit.Outline(fileLabel, Color.black, 2f);
+            var fileRect = new Rect(FilePos - new Vector2(70, 70), new Vector2(140, 140));
 
             var warn = UiKit.Txt(area, "", 64, new Color(1f, 0.15f, 0.15f), new Vector2(1500, 100), new Vector2(0, 60));
             warn.fontStyle = FontStyle.Bold;
@@ -181,7 +197,7 @@ namespace Kukla
                 warn.text = ((int)(time / 0.5f)) % 2 == 0 ? "ERİŞİM ENGELLENDİ" : "";
 
                 if (fileRect.Contains(pos) && Inputs.Click) won = true;
-                folder.color = fileRect.Contains(pos) ? new Color(1f, 0.95f, 0.6f) : new Color(1f, 0.85f, 0.35f);
+                folder.color = fileRect.Contains(pos) ? folderHover : folderIdle;
                 yield return null;
             }
 

@@ -28,10 +28,10 @@ namespace Kukla
             var set = g.Goto(Location.EscapeRun, "start");
             var p = g.Player;
             p.HandFollows = false;
-            p.Hand.localScale = Vector3.one * 1.6f;
+            p.Hand.localScale = Vector3.one * 1.5f;
             p.Hand.rotation = Quaternion.Euler(0, 0, -20f);
-            p.HandShake = 0.04f;
-            g.Cam.LeadX = 2.5f;
+            p.HandShake = 0.06f;
+            g.Cam.LeadX = 4f;
             g.Cam.Snap();
 
             var hud = UiKit.Txt(g.Ui.BannerLayer, "BOŞLUK / W / ↑ : zıpla      A-D / ← → : hız", 28, Color.white,
@@ -43,7 +43,8 @@ namespace Kukla
 
             yield return g.Ui.Fade(0f, 0.25f);
 
-            float x = set.P("start").x, y = 0f, vy = 0f, handX = x - 7f, stumble = 0f;
+            float floor = set.FloorY;
+            float x = set.P("start").x, y = 0f, vy = 0f, handX = x - 11f, stumble = 0f;
             bool grounded = true;
             var hitFlags = new bool[set.Obstacles.Count];
             bool won = false, caught = false;
@@ -53,11 +54,11 @@ namespace Kukla
                 float dt = Time.deltaTime;
                 if (Inputs.Skip) { won = true; break; }
 
-                float speed = Tuning.RunSpeed + (Inputs.RightHeld ? 2f : 0f) - (Inputs.LeftHeld ? 2.5f : 0f);
-                if (stumble > 0f) { stumble -= dt; speed = 1.5f; }
+                float speed = Tuning.RunSpeed + (Inputs.RightHeld ? 3f : 0f) - (Inputs.LeftHeld ? 4f : 0f);
+                if (stumble > 0f) { stumble -= dt; speed = 2.5f; }
 
-                if (grounded && Inputs.JumpPressed) { vy = 10.5f; grounded = false; Sfx.Play("blip"); }
-                vy -= 28f * dt;
+                if (grounded && Inputs.JumpPressed) { vy = 14f; grounded = false; Sfx.Play("blip"); }
+                vy -= 40f * dt;
                 y += vy * dt;
                 if (y <= 0f) { y = 0f; vy = 0f; grounded = true; }
                 x += speed * dt;
@@ -66,7 +67,7 @@ namespace Kukla
                 {
                     if (hitFlags[i]) continue;
                     var o = set.Obstacles[i];
-                    if (Mathf.Abs(x - o.x) < o.y * 0.5f + 0.22f && y < o.z - 0.05f)
+                    if (Mathf.Abs(x - o.x) < o.y * 0.5f + 0.35f && y < o.z - 0.05f)
                     {
                         hitFlags[i] = true;
                         stumble = 0.7f;
@@ -78,18 +79,18 @@ namespace Kukla
 
                 // El: sabit hızla gelir, çok geride kalırsa yetişir
                 handX += Tuning.HandChaseSpeed * dt;
-                if (x - handX > 9f) handX = x - 9f;
+                if (x - handX > 15f) handX = x - 15f;
                 float gap = x - handX;
-                float handY = Mathf.Lerp(2.2f, 4.2f, Mathf.Clamp01((gap - 1f) / 4f)) + Mathf.Sin(Time.time * 5f) * 0.15f;
+                float handY = floor + Mathf.Lerp(4.2f, 7.5f, Mathf.Clamp01((gap - 1.5f) / 6f)) + Mathf.Sin(Time.time * 5f) * 0.25f;
                 p.SetHandPosition(new Vector3(handX, handY, -0.2f));
 
-                p.transform.position = new Vector3(x, y, 0f);
+                p.transform.position = new Vector3(x, floor + y, 0f);
                 p.Walking = grounded;
-                p.WalkAnimSpeed = speed / 3f;
+                p.WalkAnimSpeed = speed / 5f;
 
                 fill.rectTransform.sizeDelta = new Vector2(800f * Mathf.Clamp01(x / set.EndX), 14);
 
-                if (gap < 1.1f) { caught = true; break; }
+                if (gap < 1.8f) { caught = true; break; }
                 if (x >= set.EndX - 0.5f) { won = true; break; }
                 yield return null;
             }

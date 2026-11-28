@@ -23,5 +23,23 @@ namespace Kukla.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EditorSceneManager.OpenScene(ScenePath);
         }
+
+        /// <summary>KuklaArt asset'indeki boş görsel alanlarını Assets/_Game/Art'tan doldurur.</summary>
+        [MenuItem("Kukla/Görselleri bağla")]
+        static void LinkArt()
+        {
+            var art = AssetDatabase.LoadAssetAtPath<KuklaArt>(KuklaArt.AssetPath);
+            if (art == null)
+            {
+                System.IO.Directory.CreateDirectory("Assets/_Kukla/Resources");
+                art = UnityEngine.ScriptableObject.CreateInstance<KuklaArt>();
+                AssetDatabase.CreateAsset(art, KuklaArt.AssetPath);
+            }
+            art.FillMissingFromProject();
+            EditorUtility.SetDirty(art);
+            AssetDatabase.SaveAssets();
+            Selection.activeObject = art;
+            UnityEngine.Debug.Log("[Kukla] Görseller bağlandı: " + KuklaArt.AssetPath);
+        }
     }
 }

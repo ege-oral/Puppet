@@ -46,10 +46,25 @@ namespace Kukla
                 go.AddComponent<AudioListener>();
             }
             Camera.clearFlags = CameraClearFlags.SolidColor;
+            Camera.backgroundColor = Color.black;
             Camera.fieldOfView = 38f;
             Camera.nearClipPlane = 0.1f;
             Camera.farClipPlane = 200f;
             Cam = Camera.gameObject.AddComponent<CameraRig>();
+
+            // Her ekranda 16:9 (ekibin letterbox kamerası) + şeritleri siyaha boyayan arka kamera
+            if (Camera.GetComponent<PuppetGame.LetterboxCamera>() == null)
+                Camera.gameObject.AddComponent<PuppetGame.LetterboxCamera>();
+            var bars = new GameObject("Letterbox Bars Camera").AddComponent<Camera>();
+            bars.transform.SetParent(transform, false);
+            bars.clearFlags = CameraClearFlags.SolidColor;
+            bars.backgroundColor = Color.black;
+            bars.cullingMask = 0;
+            bars.depth = Camera.depth - 10f;
+
+            // Boyalı 2D görsellerin rengini bozmasın: sahnedeki bloom/tonemapping volume'unu kapat
+            var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
+            if (volume != null) volume.gameObject.SetActive(false);
 
             sun = FindAnyObjectByType<Light>();
             if (sun == null || sun.type != LightType.Directional)
@@ -63,8 +78,7 @@ namespace Kukla
             Ui = GameUi.Create(transform);
             Sfx.Init(gameObject);
 
-            Player = Puppet.Create("Oyuncu", null, new Color(0.85f, 0.85f, 0.8f), new Color(0.22f, 0.24f, 0.32f),
-                new Color(0.95f, 0.82f, 0.7f), true, new Color(0.25f, 0.35f, 0.6f), new Color(0.2f, 0.13f, 0.08f));
+            Player = Puppet.CreateEdmund("Edmund", null, true);
         }
 
         void Start() => StartChapter(Chapter.Day1);

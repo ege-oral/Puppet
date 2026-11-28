@@ -8,7 +8,7 @@ namespace Kukla
 {
     /// <summary>
     /// Minigame 2: Sokak çalgıcısı ritmi (yön tuşları).
-    /// Notalar düşer, doğru anda doğru oka bas. 3 hata = baştan ve "Bu notalar güzel olmadı".
+    /// Notalar düşer, doğru anda doğru oka bas. Hata hakkı biterse baştan ve "Bu notalar güzel olmadı".
     /// </summary>
     public static class RhythmGame
     {
@@ -71,17 +71,24 @@ namespace Kukla
             bar.rectTransform.anchoredPosition = new Vector2(0, -350);
 
             // Çalgıcı (sağda, çizgi film tarzı)
-            var busk = UiKit.Img(area, "Busker", new Color(0.25f, 0.45f, 0.3f), new Vector2(120, 170), new Vector2(-640, -200));
-            UiKit.Img(busk.transform, "Head", new Color(0.93f, 0.8f, 0.68f), new Vector2(80, 80), new Vector2(0, 125));
-            var guitar = UiKit.Img(busk.transform, "Guitar", new Color(0.6f, 0.35f, 0.15f), new Vector2(110, 70), new Vector2(10, -10));
-            guitar.rectTransform.localRotation = Quaternion.Euler(0, 0, -30f);
+            // Arka plan görselinde çalgıcı zaten çizili; yoksa basit bir yer tutucu çiz
+            bool art = KuklaArt.I.mgRhythm != null;
+            var busk = UiKit.Img(area, "Busker", art ? new Color(0, 0, 0, 0) : new Color(0.25f, 0.45f, 0.3f), new Vector2(120, 170), new Vector2(-640, -200));
+            if (!art)
+            {
+                UiKit.Img(busk.transform, "Head", new Color(0.93f, 0.8f, 0.68f), new Vector2(80, 80), new Vector2(0, 125));
+                var guitar = UiKit.Img(busk.transform, "Guitar", new Color(0.6f, 0.35f, 0.15f), new Vector2(110, 70), new Vector2(10, -10));
+                guitar.rectTransform.localRotation = Quaternion.Euler(0, 0, -30f);
+            }
 
             var receptors = new Image[4];
             var flash = new float[4];
             var bad = new float[4];
             for (int i = 0; i < 4; i++)
             {
-                UiKit.Img(area, "Lane" + i, new Color(LaneCol[i].r, LaneCol[i].g, LaneCol[i].b, 0.07f), new Vector2(150, 860), new Vector2(LaneX[i], 0));
+                // Boyalı arka plan üstünde notalar okunsun: şeritler koyu ve yarı saydam
+                UiKit.Img(area, "Lane" + i, art ? new Color(0.05f, 0.03f, 0.08f, 0.55f) : new Color(LaneCol[i].r, LaneCol[i].g, LaneCol[i].b, 0.07f),
+                    new Vector2(150, 860), new Vector2(LaneX[i], 0));
                 receptors[i] = UiKit.Img(area, "Recv" + i, new Color(1, 1, 1, 0.12f), new Vector2(130, 130), new Vector2(LaneX[i], HitY));
                 UiKit.Outline(receptors[i], LaneCol[i], 3f);
                 UiKit.Txt(receptors[i].transform, Glyph[i], 80, new Color(1, 1, 1, 0.5f), new Vector2(130, 130), Vector2.zero);
@@ -204,7 +211,7 @@ namespace Kukla
                 {
                     Sfx.Play("deny");
                     countdown.fontSize = 60;
-                    countdown.text = "<color=#ff6666>3 hata!</color>";
+                    countdown.text = "<color=#ff6666>" + Tuning.RhythmMistakes + " hata!</color>";
                     yield return new WaitForSeconds(1f);
                     result(false);
                     yield break;

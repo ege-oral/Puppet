@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d23b34eeabb84ab6bf7c060731c1c0cb, type: 3}
+  m_Name: KuklaArt
+  m_EditorClassIdentifier: 
+  bgHome: {fileID: 21300000, guid: 5bafae5fb277416486dfafb5435f4a5e, type: 3}
+  bgOffice: {fileID: 21300000, guid: c28d16b7dc654b56b12abe388efdaafe, type: 3}
+  bgStorage: {fileID: 21300000, guid: 278a0d5e51a2417f8eb8f28f20a4b8b2, type: 3}
+  bgStreet: {fileID: 21300000, guid: 851a5083b1484e12999af9a52ee7350f, type: 3}
+  bgAlley: {fileID: 21300000, guid: db5de1a0f0f741ff867387846f3b7287, type: 3}
+  bgManager: {fileID: 21300000, guid: 19c407bd62764d139d6af912fa6d88ad, type: 3}
+  bgCorridor: {fileID: 21300000, guid: dcaa176053d54933b007fff26570d364, type: 3}
+  bgOutside: {fileID: 21300000, guid: e1287f24978744f7a8ccafc2c3cdcde8, type: 3}
+  coworker: {fileID: 21300000, guid: a8b7067f365b4fbf9359bfd66fe6a566, type: 3}
+  giantHand: {fileID: 21300000, guid: 0a70c30e126d4ba185655c7109cf60f2, type: 3}
+  rope: {fileID: 21300000, guid: 9c91acea9db614b5ea6fcea641f38eba, type: 3}
+  edTorso: {fileID: 21300000, guid: 7a143f524caac4205878725df8e21c41, type: 3}
+  edArmLeft: {fileID: 21300000, guid: 8baf574389f0147d99000a3cb22f9da5, type: 3}
+  edArmRight: {fileID: 21300000, guid: f0660acb729864ec09654d5306e265c5, type: 3}
+  edLegLeft: {fileID: 21300000, guid: c77f306a260e14256a14d2729b6e3cf0, type: 3}
+  edLegRight: {fileID: 21300000, guid: 86693619e7057431384b4749f4af67e7, type: 3}
+  faceSad: {fileID: 21300000, guid: e58982ef4346b4e119f7d0b1a8618fee, type: 3}
+  faceHappy: {fileID: 21300000, guid: 2c07b307251f64d8aae88c5dfde9f3a2, type: 3}
+  faceSurprised: {fileID: 21300000, guid: f1e0a973a49204f51984a6639014455e, type: 3}
+  faceWorried: {fileID: 21300000, guid: 5a473c30372c34caab3edb179d3d53ff, type: 3}
+  faceDizzy: {fileID: 21300000, guid: 75797f3b3ac94492f9dc32204f8a4abd, type: 3}
+  faceAmazed: {fileID: 21300000, guid: f845d8c1585c646d699fc0e8b4206573, type: 3}
+  scissors: {fileID: 21300000, guid: e810eaa8b4194b7c9ee393c09cf1123b, type: 3}
+  doorClosed: {fileID: 21300000, guid: 014846288674425ba73d09fdc69d7814, type: 3}
+  doorOpen: {fileID: 21300000, guid: 230b56ca3fb94c98941812aff274fbde, type: 3}
+  safe: {fileID: 21300000, guid: 95f6a7efcbea466983d847557ce49dae, type: 3}
+  cardboard: {fileID: 21300000, guid: 10c3887be3984ebcbce587de53a6301f, type: 3}
+  drawerOpen: {fileID: 21300000, guid: 05edf9b0858d4694a7f017442f1100f1, type: 3}
+  notebook: {fileID: 21300000, guid: b8dbf36cec4f408a80969cb8e00445d2, type: 3}
+  mgRhythm: {fileID: 21300000, guid: 76c206ae8471453a8b06f090f033f87f, type: 3}
+  mgDesktop: {fileID: 21300000, guid: 18d8a3b2c3db4f71889d3c50fb2953d6, type: 3}
+  uiDialog: {fileID: 21300000, guid: 79f9b0a1d93e493bba22c48cc7d59985, type: 3}
+  uiButton: {fileID: 21300000, guid: 99df70b3aa674a4882c201a523d76152, type: 3}
+  uiButtonPressed: {fileID: 21300000, guid: 5b2e8b146a4c48e88c17a5bfc13bd5e4, type: 3}
+  uiButtonLocked: {fileID: 21300000, guid: 1e36f52f218e4384af5897081695a43b, type: 3}
+  uiDevamiGelecek: {fileID: 21300000, guid: d7873249c3df42ed8ef3cc5883f185c3, type: 3}

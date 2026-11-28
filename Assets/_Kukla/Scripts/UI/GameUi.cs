@@ -43,6 +43,37 @@ namespace Kukla
         static readonly Color Panel = new Color(0.07f, 0.06f, 0.08f, 0.92f);
         static readonly Color BtnCol = new Color(0.2f, 0.18f, 0.22f, 1f);
         static readonly Color Danger = new Color(0.9f, 0.2f, 0.2f);
+        static readonly Color InkDark = new Color(0.26f, 0.15f, 0.09f);
+
+        static KuklaArt Art => KuklaArt.I;
+        static bool Skinned => Art.uiDialog != null && Art.uiButton != null;
+        static Color BtnTint => Art.uiButton != null ? Color.white : BtnCol;
+        /// <summary>Kutu/buton yazı rengi: görsel varsa koyu mürekkep, yoksa açık.</summary>
+        static Color TextOnBox => Skinned ? InkDark : Ink;
+
+        /// <summary>Görseli 9-slice olarak giydirir (görsel yoksa dokunmaz).</summary>
+        public static void Skin(Image img, Sprite s, float ppuMultiplier = 2f)
+        {
+            if (img == null || s == null) return;
+            img.sprite = s;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = ppuMultiplier;
+            img.color = Color.white;
+            var o = img.GetComponent<UnityEngine.UI.Outline>();
+            if (o != null) Destroy(o);
+        }
+
+        /// <summary>Görsel varsa pencere: kırmızı başlık çubuğu ve kâğıt gövde.</summary>
+        static Image Window(Transform parent, string name, Vector2 size, Vector2 pos, Color fallback)
+        {
+            var win = UiKit.Img(parent, name, fallback, size, pos, true);
+            if (Skinned) Skin(win, Art.uiDialog);
+            else UiKit.Outline(win, new Color(1, 1, 1, 0.35f), 3f);
+            return win;
+        }
+
+        /// <summary>Başlık çubuğunun yüksekliği (pencere görseli 135 px, ppu çarpanı 2).</summary>
+        const float TitleBar = 67f;
 
         public static GameUi Create(Transform parent)
         {
@@ -88,15 +119,22 @@ namespace Kukla
             UiKit.Stretch(fade.rectTransform);
 
             // Diyalog kutusu (alt orta)
-            var box = UiKit.Img(DialogLayer, "DialogBox", Panel, new Vector2(1400, 210), new Vector2(0, 40));
+            bool skin = Skinned;
+            var box = UiKit.Img(DialogLayer, "DialogBox", Panel, new Vector2(1400, skin ? 260 : 210), new Vector2(0, 30));
             dialogBox = box.rectTransform;
             dialogBox.anchorMin = dialogBox.anchorMax = new Vector2(0.5f, 0f);
             dialogBox.pivot = new Vector2(0.5f, 0f);
-            UiKit.Outline(box, new Color(1f, 1f, 1f, 0.25f), 2f);
-            dialogSpeaker = UiKit.Txt(dialogBox, "", 30, new Color(1f, 0.8f, 0.45f), new Vector2(1320, 40), new Vector2(0, 70), TextAnchor.MiddleLeft);
+            if (skin) Skin(box, Art.uiDialog);
+            else UiKit.Outline(box, new Color(1f, 1f, 1f, 0.25f), 2f);
+            float h = dialogBox.sizeDelta.y * 0.5f;
+            dialogSpeaker = UiKit.Txt(dialogBox, "", 30, new Color(1f, 0.85f, 0.55f), new Vector2(1100, 40),
+                skin ? new Vector2(-40, h - TitleBar * 0.5f - 2f) : new Vector2(0, 70), TextAnchor.MiddleLeft);
             dialogSpeaker.fontStyle = FontStyle.Bold;
-            dialogText = UiKit.Txt(dialogBox, "", 36, Ink, new Vector2(1320, 120), new Vector2(0, -10), TextAnchor.UpperLeft);
-            dialogHint = UiKit.Txt(dialogBox, "▼", 26, new Color(1, 1, 1, 0.6f), new Vector2(60, 40), new Vector2(650, -80));
+            if (skin) dialogSpeaker.rectTransform.anchoredPosition += new Vector2(160, 0);
+            dialogText = UiKit.Txt(dialogBox, "", 36, skin ? InkDark : Ink, new Vector2(1300, 140),
+                skin ? new Vector2(0, -TitleBar * 0.5f - 10f) : new Vector2(0, -10), TextAnchor.UpperLeft);
+            dialogHint = UiKit.Txt(dialogBox, "▼", 26, skin ? new Color(0.4f, 0.2f, 0.1f, 0.7f) : new Color(1, 1, 1, 0.6f),
+                new Vector2(60, 40), new Vector2(640, -h + 40));
             dialogBox.gameObject.SetActive(false);
 
             toast = UiKit.Txt(BannerLayer, "", 34, Danger, new Vector2(1400, 60), new Vector2(0, 430));
@@ -263,12 +301,16 @@ namespace Kukla
         /// </summary>
         public IEnumerator Choose(string title, Option[] opts, System.Action<int> onPick)
         {
-            var panel = UiKit.Img(ChoiceLayer, "Choice", new Color(0, 0, 0, 0.55f), new Vector2(620, 140 + opts.Length * 100), new Vector2(-70, 80));
+            bool skin = Skinned;
+            var panel = UiKit.Img(ChoiceLayer, "Choice", new Color(0, 0, 0, 0.55f), new Vector2(640, 150 + opts.Length * 100), new Vector2(-60, 90));
+            if (skin) Skin(panel, Art.uiDialog);
             var prt = panel.rectTransform;
             prt.anchorMin = prt.anchorMax = new Vector2(1f, 0.5f);
             prt.pivot = new Vector2(1f, 0.5f);
             float top = prt.sizeDelta.y / 2f;
-            UiKit.Txt(prt, title, 34, new Color(1f, 0.85f, 0.55f), new Vector2(560, 50), new Vector2(0, top - 50));
+            var titleText = UiKit.Txt(prt, title, 32, new Color(1f, 0.85f, 0.55f), new Vector2(skin ? 400 : 560, 50),
+                skin ? new Vector2(30, top - TitleBar * 0.5f - 2f) : new Vector2(0, top - 50));
+            titleText.fontStyle = FontStyle.Bold;
 
             int result = -1;
             var rects = new RectTransform[opts.Length];
@@ -280,13 +322,17 @@ namespace Kukla
             {
                 int idx = i;
                 var pos = new Vector2(0, top - 130 - i * 100);
-                var img = UiKit.Box(prt, (i + 1) + ".  " + opts[i].Label, new Vector2(540, 80), pos, BtnCol, Ink, 32, out var label);
+                var img = UiKit.Box(prt, (i + 1) + ".  " + opts[i].Label, new Vector2(560, 84), pos, BtnCol, TextOnBox, 32, out var label);
                 label.alignment = TextAnchor.MiddleLeft;
+                label.rectTransform.sizeDelta = new Vector2(500, 84);
+                if (skin) Skin(img, Art.uiButton, 2.5f);
                 rects[i] = img.rectTransform;
                 var fx = img.gameObject.AddComponent<ChoiceButtonFx>();
                 fx.Ui = this;
                 fx.Locked = opts[i].IsLocked;
                 fx.Home = pos;
+                fx.Normal = Art.uiButton;
+                fx.Hover = Art.uiButtonPressed;
                 fx.OnPick = () =>
                 {
                     if (result >= 0) return;
@@ -319,7 +365,16 @@ namespace Kukla
             Sfx.Play("deny");
             Toast(string.IsNullOrEmpty(reason) ? "El izin vermiyor." : reason);
             StartCoroutine(Shake(btn, 0.4f, 16f));
-            StartCoroutine(FlashRed(btn.GetComponent<Image>()));
+            var btnImg = btn.GetComponent<Image>();
+            StartCoroutine(FlashRed(btnImg));
+            var fxLocked = btn.GetComponent<ChoiceButtonFx>();
+            if (Art.uiButtonLocked != null && fxLocked != null)
+            {
+                fxLocked.Normal = fxLocked.Hover = Art.uiButtonLocked;
+                btnImg.sprite = Art.uiButtonLocked;
+                var lbl = btn.GetComponentInChildren<Text>();
+                if (lbl != null) lbl.color = new Color(lbl.color.r, lbl.color.g, lbl.color.b, 0.55f);
+            }
             if (Game.I != null && Game.I.Player != null) Game.I.Player.Jerk();
             if (Game.I != null && Game.I.Cam != null) Game.I.Cam.Shake(0.2f, 0.05f);
             if (forced != null && Tuning.PullCursorToForcedChoice) StartCoroutine(PullCursor(forced));
@@ -366,20 +421,20 @@ namespace Kukla
             for (float t = 0; t < 0.4f; t += Time.deltaTime)
             {
                 if (img == null) yield break;
-                img.color = Color.Lerp(Danger, BtnCol, t / 0.4f);
+                img.color = Color.Lerp(Danger, BtnTint, t / 0.4f);
                 yield return null;
             }
-            if (img != null) img.color = BtnCol;
+            if (img != null) img.color = BtnTint;
         }
 
         IEnumerator Pulse(RectTransform rt)
         {
             var img = rt.GetComponent<Image>();
-            var glow = new Color(0.35f, 0.3f, 0.18f, 1f);
+            var glow = Art.uiButton != null ? new Color(1f, 0.82f, 0.55f, 1f) : new Color(0.35f, 0.3f, 0.18f, 1f);
             while (rt != null)
             {
                 float k = (Mathf.Sin(Time.time * 4f) + 1f) * 0.5f;
-                img.color = Color.Lerp(BtnCol, glow, k);
+                img.color = Color.Lerp(BtnTint, glow, k);
                 yield return null;
             }
         }
@@ -413,13 +468,19 @@ namespace Kukla
         public IEnumerator ForcedYes(Transform parent, string question, string forcedText)
         {
             if (parent == null) parent = ChoiceLayer;
-            var win = UiKit.Img(parent, "ForcedYes", new Color(0.1f, 0.1f, 0.12f, 0.96f), new Vector2(980, 420), Vector2.zero, true);
-            UiKit.Outline(win, new Color(1, 1, 1, 0.4f), 3f);
-            var q = UiKit.Txt(win.transform, question, 48, Ink, new Vector2(880, 160), new Vector2(0, 90));
+            var win = Window(parent, "ForcedYes", new Vector2(1000, 460), Vector2.zero, new Color(0.1f, 0.1f, 0.12f, 0.96f));
+            var q = UiKit.Txt(win.transform, question, 48, TextOnBox, new Vector2(880, 160), new Vector2(0, Skinned ? 45 : 90));
 
             bool yes = false;
-            var yesBtn = UiKit.Button(win.transform, "Evet", new Vector2(260, 90), new Vector2(-180, -100), new Color(0.2f, 0.45f, 0.25f), Color.white, 40, out _);
-            var noBtn = UiKit.Button(win.transform, "Hayır", new Vector2(260, 90), new Vector2(180, -100), new Color(0.5f, 0.2f, 0.2f), Color.white, 40, out _);
+            var yesBtn = UiKit.Button(win.transform, "Evet", new Vector2(280, 100), new Vector2(-180, -125), new Color(0.2f, 0.45f, 0.25f),
+                Skinned ? new Color(0.15f, 0.4f, 0.15f) : Color.white, 42, out _);
+            var noBtn = UiKit.Button(win.transform, "Hayır", new Vector2(280, 100), new Vector2(180, -125), new Color(0.5f, 0.2f, 0.2f),
+                Skinned ? new Color(0.6f, 0.15f, 0.1f) : Color.white, 42, out _);
+            if (Skinned)
+            {
+                Skin(yesBtn.GetComponent<Image>(), Art.uiButton, 2.5f);
+                Skin(noBtn.GetComponent<Image>(), Art.uiButton, 2.5f);
+            }
             yesBtn.onClick.AddListener(() => { yes = true; Sfx.Play("blip"); });
             bool noPressed = false;
             noBtn.onClick.AddListener(() => { if (!noPressed) { noPressed = true; StartCoroutine(DropNo(noBtn.GetComponent<RectTransform>(), q, forcedText)); } });
@@ -461,6 +522,25 @@ namespace Kukla
 
         public IEnumerator ShowNote(string title, string body)
         {
+            if (Art.notebook != null)
+            {
+                // Açık defter görseli: yazı sağ sayfada
+                var book = UiKit.Img(ChoiceLayer, "Notebook", Color.white, new Vector2(1300, 811), new Vector2(0, 30), true);
+                book.sprite = Art.notebook;
+                book.preserveAspect = true;
+                var page = UiKit.Rect(book.transform, "RightPage", new Vector2(470, 520), new Vector2(255, -30));
+                page.localRotation = Quaternion.Euler(0, 0, -3f);
+                UiKit.Img(page, "Paper", new Color(0.96f, 0.9f, 0.76f, 0.92f), new Vector2(470, 520), Vector2.zero);
+                UiKit.Txt(page, title, 40, new Color(0.35f, 0.12f, 0.08f), new Vector2(440, 60), new Vector2(0, 220)).fontStyle = FontStyle.Bold;
+                UiKit.Txt(page, body, 31, new Color(0.12f, 0.15f, 0.4f), new Vector2(430, 400), new Vector2(0, -30), TextAnchor.UpperLeft).fontStyle = FontStyle.Italic;
+                UiKit.Txt(book.transform, "(kapatmak için tıkla)", 24, new Color(1, 1, 1, 0.7f), new Vector2(600, 30), new Vector2(0, -430));
+                Sfx.Play("blip");
+                yield return null;
+                while (!Inputs.Advance) yield return null;
+                Destroy(book.gameObject);
+                yield return null;
+                yield break;
+            }
             var paper = UiKit.Img(ChoiceLayer, "Note", new Color(0.96f, 0.93f, 0.82f), new Vector2(760, 640), Vector2.zero, true);
             paper.rectTransform.localRotation = Quaternion.Euler(0, 0, 2f);
             for (int i = 0; i < 12; i++)
@@ -481,13 +561,14 @@ namespace Kukla
         public IEnumerator CodeEntry(Transform parent, string title, string expected, bool digits, System.Action<bool> done)
         {
             if (parent == null) parent = ChoiceLayer;
-            var win = UiKit.Img(parent, "CodeEntry", new Color(0.12f, 0.13f, 0.15f, 0.97f), new Vector2(720, digits ? 720 : 400), Vector2.zero, true);
-            UiKit.Outline(win, new Color(1, 1, 1, 0.35f), 3f);
+            var win = Window(parent, "CodeEntry", new Vector2(740, digits ? 780 : 440), Vector2.zero, new Color(0.12f, 0.13f, 0.15f, 0.97f));
             float top = win.rectTransform.sizeDelta.y / 2f;
-            UiKit.Txt(win.transform, title, 36, Ink, new Vector2(660, 90), new Vector2(0, top - 70));
+            UiKit.Txt(win.transform, title, 36, TextOnBox, new Vector2(660, 90), new Vector2(0, top - (Skinned ? 120 : 70)));
+            if (Skinned) top -= 50f;
             var field = UiKit.Img(win.transform, "Field", new Color(0.03f, 0.03f, 0.04f), new Vector2(560, 90), new Vector2(0, top - 170));
             var shown = UiKit.Txt(field.transform, "", 52, new Color(0.5f, 1f, 0.6f), new Vector2(540, 90), Vector2.zero, TextAnchor.MiddleCenter, UiKit.Mono);
-            var info = UiKit.Txt(win.transform, "Enter: onayla   ·   Esc: vazgeç", 24, new Color(1, 1, 1, 0.5f), new Vector2(660, 40), new Vector2(0, -top + 40));
+            var info = UiKit.Txt(win.transform, "Enter: onayla   ·   Esc: vazgeç", 24, Skinned ? new Color(0.3f, 0.2f, 0.12f, 0.8f) : new Color(1, 1, 1, 0.5f),
+                new Vector2(660, 40), new Vector2(0, -win.rectTransform.sizeDelta.y / 2f + 45));
 
             string typed = "";
             int maxLen = Mathf.Max(expected.Length + 4, 8);
@@ -500,7 +581,8 @@ namespace Kukla
                     int r = i / 3, c = i % 3;
                     string lbl = i < 9 ? (i + 1).ToString() : i == 9 ? "Sil" : i == 10 ? "0" : "OK";
                     var b = UiKit.Button(win.transform, lbl, new Vector2(150, 80), new Vector2(-170 + c * 170, top - 290 - r * 95),
-                        new Color(0.25f, 0.27f, 0.3f), Color.white, 36, out _);
+                        new Color(0.25f, 0.27f, 0.3f), TextOnBox, 36, out _);
+                    if (Skinned) Skin(b.GetComponent<Image>(), Art.uiButton, 3f);
                     string captured = lbl;
                     b.onClick.AddListener(() =>
                     {
@@ -571,6 +653,18 @@ namespace Kukla
                 case ScreenStyle.Street: s.Background.color = new Color(0.13f, 0.07f, 0.16f); break;
                 default: s.Background.color = new Color(0.1f, 0.32f, 0.62f); break;
             }
+            if (style == ScreenStyle.Street && Art.mgRhythm != null)
+            {
+                s.Background.sprite = Art.mgRhythm;
+                s.Background.color = Color.white;
+            }
+            if (style == ScreenStyle.Desktop && Art.mgDesktop != null)
+            {
+                // Area ile birebir aynı koordinatlar: imleç oyunu görseldeki klasöre hizalanır
+                s.Background.color = new Color(0.02f, 0.02f, 0.04f);
+                var desk = UiKit.Img(s.Inner, "Desktop", Color.white, new Vector2(1600, 900), Vector2.zero);
+                desk.sprite = Art.mgDesktop;
+            }
 
             if (style == ScreenStyle.Terminal)
             {
@@ -583,7 +677,7 @@ namespace Kukla
                     rt.sizeDelta = new Vector2(0, 3);
                 }
             }
-            else if (style == ScreenStyle.Street)
+            else if (style == ScreenStyle.Street && Art.mgRhythm == null)
             {
                 // Sokak lambası halkaları: sıcak, elle çizilmiş his
                 UiKit.Img(s.Inner, "Glow1", new Color(1f, 0.7f, 0.3f, 0.06f), new Vector2(900, 900), new Vector2(-600, 300));
@@ -597,6 +691,23 @@ namespace Kukla
             return s;
         }
 
+        /// <summary>Tam ekran görsel kart (ör. "Devamı Gelecek"). Ekranda kalır.</summary>
+        public IEnumerator ShowCard(Sprite card, float fadeIn)
+        {
+            var root = UiKit.Stretch(UiKit.Rect(BannerLayer, "Card", Vector2.zero, Vector2.zero));
+            UiKit.Stretch(UiKit.Img(root, "Black", Color.black, Vector2.zero, Vector2.zero).rectTransform);
+            var img = UiKit.Img(root, "Art", new Color(1, 1, 1, 0), Vector2.zero, Vector2.zero);
+            UiKit.Stretch(img.rectTransform);
+            img.sprite = card;
+            img.preserveAspect = true;
+            for (float t = 0; t < fadeIn; t += Time.deltaTime)
+            {
+                img.color = new Color(1, 1, 1, t / fadeIn);
+                yield return null;
+            }
+            img.color = Color.white;
+        }
+
         public void DestroyScreen(UiScreen s)
         {
             if (s != null && s.Root != null) Destroy(s.Root.gameObject);
@@ -604,20 +715,31 @@ namespace Kukla
     }
 
     /// <summary>Seçim butonu: hover'da kilitliyse kaçar, tıklamada OnPick.</summary>
-    public class ChoiceButtonFx : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
+    public class ChoiceButtonFx : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
         public GameUi Ui;
         public bool Locked;
         public System.Action OnPick;
         public Vector2 Home;
+        public Sprite Normal, Hover;
         float lastDodge;
+
+        void SetSprite(Sprite s)
+        {
+            if (s == null) return;
+            var img = GetComponent<Image>();
+            if (img != null) img.sprite = s;
+        }
 
         public void OnPointerEnter(PointerEventData e)
         {
+            SetSprite(Hover);
             if (!Locked || Time.time - lastDodge < 0.6f) return;
             lastDodge = Time.time;
             Ui.Dodge((RectTransform)transform);
         }
+
+        public void OnPointerExit(PointerEventData e) => SetSprite(Normal);
 
         public void OnPointerClick(PointerEventData e) => OnPick?.Invoke();
     }

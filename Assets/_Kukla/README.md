@@ -39,6 +39,10 @@ Mac klavyesinde F tuşları için `fn` gerekebilir.
 - `Scripts/World/WorldBuilder.cs`: 2.5D mekânlar.
 - `Scripts/Minigames/`: TypingGame, RhythmGame, CursorGame, EscapeRun.
 
-## Gerçek asset'e geçerken
-- Mekânlar `WorldBuilder` içinde tek tek fonksiyonlarda kuruluyor. Bir mekânı prefab'la değiştirmek için ilgili fonksiyonda prefab'ı instantiate edip `Points`/`Props` anahtarlarını aynı adlarla doldurmak yeterli.
-- Sesler `Sfx.cs` içinde koddan üretiliyor. Aynı adlarla gerçek klipler eklenebilir.
+## Görseller
+- Görseller `Assets/_Game/Art/` altında. Oyun bunları `Assets/_Kukla/Resources/KuklaArt.asset` üzerinden yükler (`KuklaArt.cs`).
+- Editörde bir alan boşsa Play'de dosya yolundan kendiliğinden doldurulur. Elle doldurmak için: **Kukla > Görselleri bağla**.
+- Yeni görsel: `KuklaArt.cs`'e alan ve `Paths` tablosuna yol ekle, sonra menüden bağla.
+- Her mekân sabit kameralı tek ekran. Noktalar arka plan görselinin piksel koordinatlarından hesaplanır (`WorldBuilder.W(px, py)`, görsel 1672x941).
+- Oyuncu: Ege'nin parçalı Edmund çizimleri, Efe'nin `PuppetRig`'indeki eklem ölçüleriyle birleştirilir (`Puppet.CreateEdmund`).
+- Görseli henüz olmayanlar (yönetici, ayakta çalgıcı) kutu kukla olarak duruyor.

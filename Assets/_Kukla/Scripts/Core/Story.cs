@@ -40,7 +40,9 @@ namespace Kukla
             yield return ui.Fade(0f, 0.5f);
         }
 
-        IEnumerator Walk(string point, float speed = 2.4f) => P.WalkTo(Here.P(point).x, speed);
+        IEnumerator Walk(string point, float speed = 2.4f) => P.WalkTo(Here.P(point), speed);
+
+        static KuklaArt Art => KuklaArt.I;
 
         IEnumerator Wait(float s)
         {
@@ -78,7 +80,7 @@ namespace Kukla
 
             yield return Walk("door", 2.8f);
             yield return Go(Location.Office, "entrance");
-            yield return P.WalkTo(-7.8f);
+            yield return Walk("entranceIn");
             yield return Say("", "Ofis. Herkes yerinde. Herkes aynı.");
 
             yield return Choose("Ne yapacaksın?",
@@ -125,14 +127,13 @@ namespace Kukla
             while (true)
             {
                 yield return Choose("Hangi çekmece?", O("1. çekmece"), O("2. çekmece"), O("3. çekmece"), O("4. çekmece"));
-                var drawer = Here.Props["drawer" + (pick + 1)];
-                yield return SlideDrawer(drawer, true);
+                yield return OpenDrawer(pick + 1);
                 if (pick + 1 == S.DrawerNo) break;
                 yield return Say("", junk[pick]);
-                yield return SlideDrawer(drawer, false);
+                yield return CloseDrawer();
             }
-            var d = Here.Props["drawer" + S.DrawerNo];
-            yield return FindScissors(d.position + new Vector3(0, 0.25f, -0.4f), StringGroup.Arms, 1);
+            yield return FindScissors(openDrawer.position + new Vector3(0, 0.9f, -0.1f), StringGroup.Arms, 1);
+            yield return CloseDrawer();
             yield return Say("Sen", "Kollarım... kollarım artık bana ait.");
             yield return Say("", "Saat 18:00. Mesai bitti.");
 
@@ -148,7 +149,7 @@ namespace Kukla
         {
             yield return Go(Location.Street, "start");
             yield return Say("", "Eve dönüş yolu. Her akşamki gibi.");
-            yield return P.WalkTo(-2f);
+            yield return Walk("streetMid");
             Sfx.Note(0);
             yield return Wait(0.3f);
             Sfx.Note(2);
@@ -179,7 +180,7 @@ namespace Kukla
             yield return Walk("cardboard");
             var box = Here.Props["cardboard"];
             yield return Lift(box);
-            yield return FindScissors(box.position + new Vector3(0, -0.6f, -0.2f), StringGroup.Head, 2);
+            yield return FindScissors(Here.P("cardboard") + new Vector3(1.5f, 0.6f, -0.2f), StringGroup.Head, 2);
             yield return Say("Sen", "Başım hafifledi. Artık istediğim yere bakabiliyorum.");
             yield return Say("", "Eve nasıl vardığını hatırlamıyorsun bile.");
             yield return ui.Fade(1f, 1f);
@@ -213,7 +214,9 @@ namespace Kukla
                     yield return Walk("coffee");
                     Sfx.Play("crunch", 0.5f);
                     yield return Wait(0.6f);
+                    P.SetFace(Art.faceWorried);
                     yield return Say("Sen", "Kahvenin tadı bile dünküyle aynı.");
+                    P.SetFace(null);
                     P.Jerk();
                     yield return Say("", "İpler seni yine kapıya doğru çekiyor.");
                     coffee = true;
@@ -236,18 +239,22 @@ namespace Kukla
             yield return Walk("door", 3.2f);
 
             yield return Go(Location.Office, "entrance");
-            yield return P.WalkTo(-7.8f);
+            yield return Walk("entranceIn");
             yield return Say("", "Ofis. Ama bugün bir şeyler farklı görünüyor.");
             yield return Choose("Ne yapacaksın?",
                 O("Masana otur", "Önce etrafına bir bak."),
                 O("Ofisi gez"));
 
             yield return Walk("deskL");
+            P.SetFace(Art.faceSurprised);
             yield return Say("Sen", "Herkesin tepesinde... bir el var.");
+            P.SetFace(Art.faceWorried);
             yield return Say("Sen", "Hepimiz aynı iplere bağlıyız.");
             yield return Walk("stairs");
             yield return Wait(0.4f);
+            P.SetFace(Art.faceAmazed);
             yield return Say("Sen", "Ama yöneticinin tepesinde el yok! O... kendi kendini yönetiyor.");
+            P.SetFace(null);
 
             yield return Choose("Ne yapacaksın?", O("Masana otur"), O("Ofisi gez", "Gördüğünü gördün."));
             yield return Walk("desk");
@@ -264,7 +271,7 @@ namespace Kukla
             yield return P.StandUp();
             yield return Walk("stairs", 2.8f);
             yield return Go(Location.ManagerRoom, "door");
-            yield return P.WalkTo(-3.2f);
+            yield return Walk("inside");
             yield return Say("", "Yöneticinin odası. Masada açık bir defter duruyor.");
 
             while (!S.LegsCut)
@@ -314,9 +321,8 @@ namespace Kukla
                     bool ok = false;
                     yield return ui.CodeEntry(null, "KASA", S.SafeCode, true, r => ok = r);
                     if (!ok) continue;
-                    var door = Here.Props["safeDoor"];
-                    yield return SwingSafe(door);
-                    yield return FindScissors(Here.Props["safe"].position + new Vector3(0, 0.1f, -0.6f), StringGroup.Legs, 3);
+                    yield return OpenSafe(Here.Props["safe"]);
+                    yield return FindScissors(Here.Props["safe"].position + new Vector3(0, -0.3f, -0.1f), StringGroup.Legs, 3);
                     yield return Say("Sen", "Bacaklarım... Artık kendi adımlarımı atabilirim.");
                 }
             }
@@ -335,6 +341,7 @@ namespace Kukla
             }
 
             P.HandShake = 0.06f;
+            P.SetFace(Art.faceSurprised);
             g.Cam.Shake(2.5f, 0.2f);
             Sfx.Play("alarm");
             yield return Say("", "Yukarıdaki el bir anda boşluğu hissediyor. Sarsılıyor.");
@@ -352,7 +359,9 @@ namespace Kukla
             yield return Wait(0.5f);
             for (float t = 0; t < 1f; t += Time.deltaTime) { P.HeadLook = Mathf.Lerp(0f, 30f, t); yield return null; }
             yield return Wait(0.6f);
+            P.SetFace(Art.faceHappy);
             yield return Say("Sen", "Sonunda...");
+            P.SetFace(Art.faceDizzy);
             yield return P.Faint();
             yield return Wait(1f);
             yield return ui.Fade(1f, 1.5f);
@@ -376,7 +385,8 @@ namespace Kukla
             yield return Wait(0.8f);
 
             ui.SetFade(0f);
-            yield return ui.Banner("DEVAMI GELECEK", "", Color.white, 2.5f, true, stay: true);
+            if (Art.uiDevamiGelecek != null) yield return ui.ShowCard(Art.uiDevamiGelecek, 2.5f);
+            else yield return ui.Banner("DEVAMI GELECEK", "", Color.white, 2.5f, true, stay: true);
             UiKit.Txt(ui.BannerLayer, "R: baştan oyna", 28, new Color(1, 1, 1, 0.5f), new Vector2(600, 40), new Vector2(0, -420));
             S.Ended = true;
         }
@@ -387,15 +397,15 @@ namespace Kukla
         IEnumerator EnterMonitor(ScreenStyle style, System.Action<UiScreen> onReady)
         {
             var scr = Here.Props["screen"];
-            Vector3 front = P.transform.position + new Vector3(0, 1.7f, -4f);
-            yield return g.Cam.MoveTo(front, P.transform.position + Vector3.up * 1.5f, 0.6f);
+            Vector3 head = P.transform.position + Vector3.up * 2.6f;
+            yield return g.Cam.MoveTo(head + new Vector3(0, 0, -8f), head, 0.6f);
             yield return ui.Fade(1f, 0.3f);
 
             // Birinci şahıs: kuklanın gözünden monitöre yaklaş
             P.SetVisible(false);
-            g.Cam.SetOverride(scr.position + new Vector3(0, 0.35f, 1.7f), scr.position);
+            g.Cam.SetOverride(scr.position + new Vector3(0, 0, -7f), scr.position);
             g.Cam.Snap();
-            g.Cam.SetOverride(scr.position + new Vector3(0, 0.03f, 0.42f), scr.position, 2.5f);
+            g.Cam.SetOverride(scr.position + new Vector3(0, 0, -1.6f), scr.position, 2.5f);
             yield return ui.Fade(0f, 0.3f);
             yield return Wait(1.0f);
 
@@ -419,24 +429,48 @@ namespace Kukla
             yield return ui.Fade(0f, 0.4f);
         }
 
-        IEnumerator SlideDrawer(Transform drawer, bool open)
+        Transform openDrawer;
+
+        /// <summary>Dolaptaki çekmece görseli öne doğru açılır.</summary>
+        IEnumerator OpenDrawer(int no)
         {
-            Vector3 from = drawer.position;
-            Vector3 to = from + new Vector3(0, 0, open ? -0.45f : 0.45f);
+            yield return CloseDrawer();
+            var anchor = Here.Props["drawer" + no];
+            openDrawer = Prims.SpriteAt(Here.Root, "AcikCekmece", Art.drawerOpen, anchor.position, 1.5f, 9, new Vector2(0.55f, 0.35f), out var sr);
+            if (Art.drawerOpen == null) Prims.SpriteBox(openDrawer, "Cekmece", Vector3.zero, new Vector2(2f, 0.9f), new Color(0.45f, 0.45f, 0.42f), 9);
             Sfx.Play("thud", 0.4f);
+            Vector3 from = anchor.position, to = anchor.position + new Vector3(0.15f, -0.35f, -0.2f);
             for (float t = 0; t < 0.3f; t += Time.deltaTime)
             {
-                drawer.position = Vector3.Lerp(from, to, t / 0.3f);
+                float e = t / 0.3f;
+                openDrawer.position = Vector3.Lerp(from, to, e);
+                openDrawer.localScale = Vector3.one * Mathf.Lerp(0.85f, 1.05f, e);
                 yield return null;
             }
-            drawer.position = to;
+        }
+
+        IEnumerator CloseDrawer()
+        {
+            if (openDrawer == null) yield break;
+            var d = openDrawer;
+            openDrawer = null;
+            Vector3 from = d.position;
+            for (float t = 0; t < 0.2f; t += Time.deltaTime)
+            {
+                if (d == null) yield break;
+                float e = t / 0.2f;
+                d.position = Vector3.Lerp(from, from + new Vector3(-0.15f, 0.35f, 0.2f), e);
+                d.localScale = Vector3.one * Mathf.Lerp(1.05f, 0.8f, e);
+                yield return null;
+            }
+            if (d != null) Object.Destroy(d.gameObject);
         }
 
         IEnumerator Lift(Transform box)
         {
             Vector3 from = box.position;
-            Vector3 to = from + new Vector3(0.3f, 1.0f, -0.2f);
-            Quaternion r0 = box.rotation, r1 = Quaternion.Euler(0, 0, -25f);
+            Vector3 to = from + new Vector3(1.4f, 1.6f, -0.2f);
+            Quaternion r0 = box.rotation, r1 = Quaternion.Euler(0, 0, -35f);
             Sfx.Play("thud", 0.4f);
             for (float t = 0; t < 0.5f; t += Time.deltaTime)
             {
@@ -447,34 +481,43 @@ namespace Kukla
             }
         }
 
-        IEnumerator SwingSafe(Transform door)
+        /// <summary>Kasa açılır: kilit sesi, sarsıntı ve kapağın arkasından bir parıltı.</summary>
+        IEnumerator OpenSafe(Transform safe)
         {
-            Vector3 hinge = door.position + new Vector3(-0.42f, 0, 0);
-            float angle = 0f;
             Sfx.Play("thud");
-            while (angle < 100f)
+            g.Cam.Shake(0.3f, 0.08f);
+            yield return Wait(0.3f);
+            Sfx.Play("win");
+            var glow = Prims.SpriteBox(Here.Root, "SafeGlow", safe.position + new Vector3(0, 0, -0.3f), new Vector2(2.2f, 3.8f),
+                new Color(1f, 0.9f, 0.6f, 0f), 7);
+            var sr = glow.GetComponent<SpriteRenderer>();
+            for (float t = 0; t < 0.6f; t += Time.deltaTime)
             {
-                float step = 200f * Time.deltaTime;
-                door.RotateAround(hinge, Vector3.up, step);
-                angle += step;
+                sr.color = new Color(1f, 0.9f, 0.6f, Mathf.Sin(t / 0.6f * Mathf.PI) * 0.7f);
                 yield return null;
             }
+            Object.Destroy(glow.gameObject);
         }
 
         /// <summary>Makas çıkar, ipe uçar ve keser. İlgili uzuv sarkar.</summary>
         IEnumerator FindScissors(Vector3 at, StringGroup group, int no)
         {
-            var sc = Prims.Scissors(Here.Root, at);
+            Transform sc;
+            bool sprite = Art.scissors != null;
+            if (sprite) sc = Prims.SpriteAt(Here.Root, "Makas", Art.scissors, at, 1.1f, 20, new Vector2(0.5f, 0.5f), out _);
+            else sc = Prims.Scissors(Here.Root, at);
+            float size = sprite ? 1f : 1.8f;
             sc.localScale = Vector3.zero;
             Sfx.Play("win");
             for (float t = 0; t < 0.8f; t += Time.deltaTime)
             {
                 float k = t / 0.8f;
-                sc.localScale = Vector3.one * Mathf.SmoothStep(0f, 1.2f, k);
-                sc.position = at + Vector3.up * k * 0.7f;
+                sc.localScale = Vector3.one * Mathf.SmoothStep(0f, 1.2f, k) * size;
+                sc.position = at + Vector3.up * k * 1.2f;
                 sc.rotation = Quaternion.Euler(0, 0, k * 360f);
                 yield return null;
             }
+            P.SetFace(Art.faceAmazed);
 
             string part = group == StringGroup.Arms ? "kollardaki" : group == StringGroup.Head ? "kafadaki" : "bacaklardaki";
             yield return ui.Banner(no + ". MAKAS", "Bu makas " + part + " ipi kesecek.", new Color(1f, 0.85f, 0.4f), 0.8f, false);
@@ -483,8 +526,8 @@ namespace Kukla
             for (float t = 0; t < 0.6f; t += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / 0.6f);
-                sc.position = Vector3.Lerp(start, P.StringMid(group) + new Vector3(0, 0, -0.15f), k);
-                sc.rotation = Quaternion.Euler(0, 0, Mathf.Lerp(0f, 90f, k));
+                sc.position = Vector3.Lerp(start, P.StringMid(group) + new Vector3(0, 0, -0.3f), k);
+                sc.rotation = Quaternion.Euler(0, 0, Mathf.Lerp(0f, sprite ? 30f : 90f, k));
                 yield return null;
             }
 
@@ -495,8 +538,12 @@ namespace Kukla
                 for (float t = 0; t < 0.12f; t += Time.deltaTime)
                 {
                     float open = Mathf.Lerp(30f, 0f, t / 0.12f);
-                    a.localRotation = Quaternion.Euler(0, 0, open);
-                    b.localRotation = Quaternion.Euler(0, 0, -open);
+                    if (a != null && b != null)
+                    {
+                        a.localRotation = Quaternion.Euler(0, 0, open);
+                        b.localRotation = Quaternion.Euler(0, 0, -open);
+                    }
+                    else sc.localScale = Vector3.one * size * Mathf.Lerp(1.2f, 0.95f, t / 0.12f);
                     yield return null;
                 }
             }
@@ -509,6 +556,7 @@ namespace Kukla
 
             string done = group == StringGroup.Arms ? "KOLLARDAKİ İP KESİLDİ" : group == StringGroup.Head ? "KAFADAKİ İP KESİLDİ" : "BACAKLARDAKİ İP KESİLDİ";
             yield return ui.Banner(done, "", Color.white, 1.0f, false);
+            P.SetFace(null);
         }
     }
 }
