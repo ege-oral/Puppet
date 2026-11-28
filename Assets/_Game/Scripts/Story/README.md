@@ -24,6 +24,7 @@ Oyunun baştan sona akışı: Gün 1, Gün 2, final kaçış ve "Devamı Gelecek
 ## Görseller
 - Karakterler `Assets/_Game/Art/Characters/` altında. Kurucu şu adları tanır: `Boss.png`, `Busker.png`, `Coworker1.png` … `Coworker6.png` (yoksa eski `Coworker.png`).
 - Patron ya da çalgıcı çizimi yoksa yerine koyu siluet konur.
-- Çalışan çiziminde ip yoksa kurucu ipleri bilek, kafa ve dizlerden kodla çizer.
+- Karakterler aynı 1024x1536 tuvale çizilmeli (Edmund_Full gibi); kurucu tuvale göre ölçekler, ayakları çizimin alt kenarına oturtur.
+- Çalışan çizimlerindeki ipler üst kenardan okunup tavana (Gün 1) ya da dev ele (Gün 2) uzatılır. İpsiz çizime ip eklenmez.
 - Yeni görsel ekledikten sonra **Puppet > Build Story Scene**.
 - Yazılar `Assets/_Game/Fonts/Story SDF.asset` ile (Türkçe harfler için dinamik font).

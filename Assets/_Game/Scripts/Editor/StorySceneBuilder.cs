@@ -271,28 +271,39 @@ namespace PuppetGame.EditorTools
             return sr;
         }
 
-        // Karakter çizimleri 1024x1536: ayaklar ~%98 aşağıda, gövde ~1361 px (Edmund_Full ile aynı kadraj)
-        const float FeetY = 1500f / 1536f, BodyPx = 1361f;
-        static readonly float[] StringXs = { 0.259f, 0.342f, 0.503f, 0.684f, 0.757f };
-        // İpi çizili olmayan karakterlerde ipin bağlanacağı yerler (x soldan, y üstten, 0-1): bilekler, kafa, dizler
-        static readonly Vector2[] AttachPoints =
+        // Karakter çizimleri Edmund_Full ile aynı 1024x1536 tuvalde: Edmund 1457 px boyunda ve oyunda ~3.9 birim.
+        // Bu yüzden tüm karakterler tuvale göre ölçeklenir (1536 px = 4.11 birim): çizildikleri boy oranı korunur.
+        const float CanvasUnits = 1536f * 3.9f / 1457f;
+        /// <summary>Çizimin üst kenarında ipin çıktığı yerler (0-1, soldan). Çizimde ip yoksa boş.</summary>
+        static List<float> StringXs(Sprite s)
         {
-            new Vector2(0.30f, 0.65f), new Vector2(0.70f, 0.65f), new Vector2(0.50f, 0.10f), new Vector2(0.42f, 0.73f), new Vector2(0.58f, 0.73f),
-        };
-
-        /// <summary>Çizimde ipler var mı? (Görselin en üst şeridinde dolu piksel varsa ipler kenardan çıkıyordur.)</summary>
-        static bool HasDrawnStrings(Sprite s)
-        {
-            if (s == null) return false;
-            var path = AssetDatabase.GetAssetPath(s);
+            var xs = new List<float>();
+            if (s == null) return xs;
             var tex = new Texture2D(2, 2);
-            if (!tex.LoadImage(File.ReadAllBytes(path))) return false;
-            int filled = 0, rows = Mathf.Max(2, tex.height / 60);
-            for (int y = tex.height - rows; y < tex.height; y++)
-                for (int x = 0; x < tex.width; x += 2)
-                    if (tex.GetPixel(x, y).a > 0.5f) filled++;
+            if (!tex.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(s)))) return xs;
+            int y = tex.height - 3, start = -1;
+            for (int x = 0; x <= tex.width; x++)
+            {
+                bool on = x < tex.width && tex.GetPixel(x, y).a > 0.5f;
+                if (on && start < 0) start = x;
+                if (!on && start >= 0) { xs.Add((start + x) * 0.5f / tex.width); start = -1; }
+            }
             Object.DestroyImmediate(tex);
-            return filled > rows * 4;
+            return xs;
+        }
+        /// <summary>Çizimin en alttaki dolu satırı (0-1, alttan): ayaklar buraya oturur.</summary>
+        static float FeetAnchor(Sprite s)
+        {
+            if (s == null) return 0.02f;
+            var tex = new Texture2D(2, 2);
+            if (!tex.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(s)))) return 0.02f;
+            int bottom = 0;
+            for (int y = 0; y < tex.height && bottom == 0; y++)
+                for (int x = 0; x < tex.width; x += 2)
+                    if (tex.GetPixel(x, y).a > 0.3f) { bottom = y; break; }
+            float n = (float)bottom / tex.height;
+            Object.DestroyImmediate(tex);
+            return n;
         }
 
         static List<Sprite> Coworkers()
@@ -310,12 +321,12 @@ namespace PuppetGame.EditorTools
             var npc = root.gameObject.AddComponent<WorkerNpc>();
             var visual = Child(root, "Visual");
             npc.visual = visual;
-            float bodyH = 4.0f * scale;
-            float totalH = bodyH * 1536f / BodyPx;
-            var sr = SpriteAt(visual, "Body", s, feet, totalH, order, new Vector2(0.503f, 1f - FeetY));
+            float totalH = CanvasUnits * scale;
+            float feetN = FeetAnchor(s);
+            var sr = SpriteAt(visual, "Body", s, feet, totalH, order, new Vector2(0.5f, feetN));
             sr.color = new Color(tint, tint, tint, 1f);
 
-            float topY = feet.y + totalH * FeetY;
+            float topY = feet.y + totalH * (1f - feetN);
             float imgW = s != null ? totalH * s.rect.width / s.rect.height : 2.9f * scale;
             var ropeColor = new Color(0.8f * tint, 0.65f * tint, 0.45f * tint);
 
@@ -324,26 +335,12 @@ namespace PuppetGame.EditorTools
             var handGo = Child(visual, "Hand");
             npc.hand = handGo.gameObject;
             Vector3 ring = new Vector3(feet.x, topY + 1.2f * scale, feet.z);
-            if (HasDrawnStrings(s))
+            // İpler çizimin üst kenarından devam eder (ipsiz çizimlere kod ip eklemez)
+            foreach (float nx in StringXs(s))
             {
-                // İpler çizimde var: üst kenardan devam ettir
-                foreach (float nx in StringXs)
-                {
-                    var a = new Vector3(feet.x + (nx - 0.503f) * imgW, topY - 0.05f, feet.z);
-                    Rope(ceiling, a, a + Vector3.up * 12f, 0.05f * scale, ropeColor, order - 1);
-                    Rope(handGo, a, ring + new Vector3((nx - 0.5f) * 0.3f * scale, 0, 0), 0.05f * scale, ropeColor, order - 1);
-                }
-            }
-            else
-            {
-                // İpsiz çizim: bilek, kafa ve dizlerden kodla ip çiz (Edmund'un ipleri gibi)
-                float imgBottom = feet.y - totalH * (1f - FeetY);
-                foreach (var ap in AttachPoints)
-                {
-                    var a = new Vector3(feet.x + (ap.x - 0.503f) * imgW, imgBottom + (1f - ap.y) * totalH, feet.z);
-                    Rope(ceiling, a, new Vector3(a.x, a.y + 14f, a.z), 0.05f * scale, ropeColor, order + 1);
-                    Rope(handGo, a, ring + new Vector3((ap.x - 0.5f) * 0.6f * scale, 0, 0), 0.05f * scale, ropeColor, order + 1);
-                }
+                var a = new Vector3(feet.x + (nx - 0.5f) * imgW, topY - 0.05f, feet.z);
+                Rope(ceiling, a, a + Vector3.up * 12f, 0.05f * scale, ropeColor, order - 1);
+                Rope(handGo, a, ring + new Vector3((nx - 0.5f) * 0.3f * scale, 0, 0), 0.05f * scale, ropeColor, order - 1);
             }
             var hand = S("Characters/GiantHand");
             if (hand != null)
@@ -369,9 +366,8 @@ namespace PuppetGame.EditorTools
             var s = S("Characters/" + artName);
             bool placeholder = s == null;
             if (placeholder) s = Coworkers().FirstOrDefault();
-            float totalH = 4.0f * scale * 1536f / BodyPx;
             var root = Empty(parent, n, feet);
-            var sr = SpriteAt(root, "Body", s, feet, totalH, order, new Vector2(0.503f, 1f - FeetY));
+            var sr = SpriteAt(root, "Body", s, feet, CanvasUnits * scale, order, new Vector2(0.5f, FeetAnchor(s)));
             if (placeholder) sr.color = new Color(0.12f, 0.1f, 0.12f, 1f);
         }
 
@@ -391,17 +387,18 @@ namespace PuppetGame.EditorTools
         {
             var l = NewLocation(world, LocationId.Office, S("Backgrounds/BG_Office"), false);
             var workers = Coworkers();
-            float[] xs = { 330f, 590f, 1050f };
+            // İki çalışan ilk masa grubunda, biri üçüncüde; ortadaki grup Edmund'un masası
+            float[] xs = { 310f, 460f, 1040f };
             for (int i = 0; i < xs.Length; i++)
                 Worker(l.npcs, "Worker" + (i + 1), workers.Count > 0 ? workers[i % workers.Count] : null, W(xs[i], 705), 1f, 1f, 5);
             // Patron camlı odasında, uzakta (küçük)
             Free(l.npcs, "Boss", "Boss", W(1480, 388), 0.55f, 4);
             Empty(l.props, "Screen", W(765, 478));
             Point(l, "entrance", W(100, 705));
-            Point(l, "entranceIn", W(240, 705));
+            Point(l, "entranceIn", W(175, 705));
             Point(l, "storage", W(1210, 705));
             Point(l, "desk", W(765, 705));
-            Point(l, "deskL", W(460, 705));
+            Point(l, "deskL", W(560, 705));
             Point(l, "stairs", W(1390, 705));
             Point(l, "bossExit", W(1665, 388));
             return l;

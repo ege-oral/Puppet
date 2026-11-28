@@ -71,21 +71,25 @@ namespace PuppetGame.Story
             fade = Img(FadeLayer, "Fade", Color.black, Vector2.zero, Vector2.zero);
             Stretch(fade.rectTransform);
 
-            var box = Window(DialogLayer, "DialogBox", new Vector2(1400, 260), new Vector2(0, 30));
+            // Diyalog: ekranın altında, sahneyi kapatmayacak kadar alçak (1180x220)
+            const float dw = 1180f, dh = 220f;
+            var box = Window(DialogLayer, "DialogBox", new Vector2(dw, dh), new Vector2(0, 24));
             dialogBox = box.rectTransform;
             dialogBox.anchorMin = dialogBox.anchorMax = new Vector2(0.5f, 0f);
             dialogBox.pivot = new Vector2(0.5f, 0f);
-            dialogSpeaker = Txt(dialogBox, "", 30, Cream, new Vector2(1000, 50), new Vector2(0, 130 - TitleBar * 0.5f - 2f), TextAlignmentOptions.Left);
+            // Konuşan: başlık çubuğunda, üç noktanın sağında
+            dialogSpeaker = Txt(dialogBox, "", 28, Cream, new Vector2(700, TitleBar), new Vector2(-dw * 0.5f + 210f + 350f, dh * 0.5f - TitleBar * 0.5f - 2f), TextAlignmentOptions.Left);
             dialogSpeaker.fontStyle = FontStyles.Bold;
-            dialogText = Txt(dialogBox, "", 36, Ink, new Vector2(1300, 150), new Vector2(0, -TitleBar * 0.5f - 10f), TextAlignmentOptions.TopLeft);
+            dialogText = Txt(dialogBox, "", 38, Ink, new Vector2(dw - 110f, dh - TitleBar - 30f), new Vector2(0, -TitleBar * 0.5f - 4f), TextAlignmentOptions.TopLeft);
             dialogText.textWrappingMode = TextWrappingModes.Normal;
-            dialogHint = Txt(dialogBox, "▼", 26, new Color(0.4f, 0.2f, 0.1f, 0.7f), new Vector2(60, 40), new Vector2(640, -90));
+            dialogText.lineSpacing = -8f;
+            dialogHint = Txt(dialogBox, "▼", 28, new Color(0.45f, 0.22f, 0.12f, 0.8f), new Vector2(60, 40), new Vector2(dw * 0.5f - 60f, -dh * 0.5f + 34f));
             dialogBox.gameObject.SetActive(false);
 
-            toast = Txt(BannerLayer, "", 36, Danger, new Vector2(1400, 60), new Vector2(0, 430));
+            toast = Txt(BannerLayer, "", 42, new Color(1f, 0.78f, 0.6f), new Vector2(1400, 70), new Vector2(0, 400));
             toast.fontStyle = FontStyles.Bold;
-            toast.outlineWidth = 0.2f;
-            toast.outlineColor = Color.black;
+            toast.outlineWidth = 0.3f;
+            toast.outlineColor = new Color(0.25f, 0.03f, 0.02f);
             if (Debug.isDebugBuild)
                 Txt(BannerLayer, "Test: Tab minigame geç · F5 Gün 1 · F6 Sokak · F7 Gün 2 · F8 Final", 18, new Color(1, 1, 1, 0.35f),
                     new Vector2(900, 30), new Vector2(-490, 520), TextAlignmentOptions.Left).name = "DevHint";
@@ -322,12 +326,13 @@ namespace PuppetGame.Story
         /// </summary>
         public IEnumerator Choose(string title, Option[] opts, System.Action<int> onPick)
         {
-            var panel = Window(ChoiceLayer, "Choice", new Vector2(640, 150 + opts.Length * 100), new Vector2(-60, 90));
+            const float pw = 540f, step = 82f;
+            var panel = Window(ChoiceLayer, "Choice", new Vector2(pw, TitleBar + 60f + opts.Length * step), new Vector2(-50, 110));
             var prt = panel.rectTransform;
             prt.anchorMin = prt.anchorMax = new Vector2(1f, 0.5f);
             prt.pivot = new Vector2(1f, 0.5f);
             float top = prt.sizeDelta.y / 2f;
-            Txt(prt, title, 32, Cream, new Vector2(400, 50), new Vector2(30, top - TitleBar * 0.5f - 2f)).fontStyle = FontStyles.Bold;
+            Txt(prt, title, 28, Cream, new Vector2(300, TitleBar), new Vector2(-pw * 0.5f + 190f + 150f, top - TitleBar * 0.5f - 2f), TextAlignmentOptions.Left).fontStyle = FontStyles.Bold;
 
             int result = -1;
             var buttons = new ChoiceButton[opts.Length];
@@ -338,8 +343,8 @@ namespace PuppetGame.Story
             for (int i = 0; i < opts.Length; i++)
             {
                 int idx = i;
-                var pos = new Vector2(0, top - 130 - i * 100);
-                var img = Button(prt, (i + 1) + ".  " + opts[i].Label, new Vector2(560, 84), pos, 32, Ink, out var label);
+                var pos = new Vector2(0, top - TitleBar - 30f - step * 0.5f - i * step);
+                var img = Button(prt, (i + 1) + ".  " + opts[i].Label, new Vector2(pw - 60f, 68f), pos, 30, Ink, out var label);
                 label.alignment = TextAlignmentOptions.Left;
                 var b = img.gameObject.AddComponent<ChoiceButton>();
                 b.Init(this, pos, opts[i].IsLocked, buttonSprite, buttonPressedSprite);
@@ -423,12 +428,12 @@ namespace PuppetGame.Story
         public IEnumerator ForcedYes(Transform parent, string question, string forcedText)
         {
             if (parent == null) parent = ChoiceLayer;
-            var win = Window(parent, "ForcedYes", new Vector2(1000, 460), Vector2.zero);
-            var q = Txt(win.transform, question, 48, Ink, new Vector2(880, 160), new Vector2(0, 45));
+            var win = Window(parent, "ForcedYes", new Vector2(900, 400), Vector2.zero);
+            var q = Txt(win.transform, question, 44, Ink, new Vector2(800, 140), new Vector2(0, 30));
 
             bool yes = false, noPressed = false;
-            var yesBtn = Button(win.transform, "Evet", new Vector2(280, 100), new Vector2(-180, -125), 44, new Color(0.15f, 0.4f, 0.15f), out _);
-            var noBtn = Button(win.transform, "Hayır", new Vector2(280, 100), new Vector2(180, -125), 44, new Color(0.6f, 0.15f, 0.1f), out _);
+            var yesBtn = Button(win.transform, "Evet", new Vector2(240, 84), new Vector2(-150, -110), 40, new Color(0.15f, 0.4f, 0.15f), out _);
+            var noBtn = Button(win.transform, "Hayır", new Vector2(240, 84), new Vector2(150, -110), 40, new Color(0.6f, 0.15f, 0.1f), out _);
             yesBtn.gameObject.AddComponent<ChoiceButton>().Init(this, yesBtn.rectTransform.anchoredPosition, false, buttonSprite, buttonPressedSprite);
             yesBtn.GetComponent<ChoiceButton>().OnPick = () => { yes = true; StorySfx.Play("blip"); };
             noBtn.gameObject.AddComponent<ChoiceButton>().Init(this, noBtn.rectTransform.anchoredPosition, false, buttonSprite, buttonPressedSprite);
@@ -457,12 +462,15 @@ namespace PuppetGame.Story
             float vy = 0f;
             for (float t = 0; t < 1.1f; t += Time.deltaTime)
             {
+                // Oyuncu düşüş bitmeden Evet'e basarsa pencere kapanmış olabilir
+                if (no == null) yield break;
                 vy -= 2600f * Time.deltaTime;
                 no.anchoredPosition += new Vector2(40f * Time.deltaTime, vy * Time.deltaTime);
                 no.localRotation = Quaternion.Euler(0, 0, -t * 70f);
-                foreach (var g in graphics) { var c = g.color; c.a = Mathf.Clamp01(1.1f - t); g.color = c; }
+                foreach (var g in graphics) { if (g == null) continue; var c = g.color; c.a = Mathf.Clamp01(1.1f - t); g.color = c; }
                 yield return null;
             }
+            if (no == null || q == null) yield break;
             Destroy(no.gameObject);
             q.text = forcedText;
             q.color = Danger;
@@ -477,11 +485,11 @@ namespace PuppetGame.Story
             var book = Img(ChoiceLayer, "Notebook", notebook != null ? Color.white : new Color(0.96f, 0.93f, 0.82f), new Vector2(1300, 811), new Vector2(0, 30), true);
             book.sprite = notebook;
             book.preserveAspect = true;
-            var page = Rect(book.transform, "RightPage", new Vector2(470, 520), new Vector2(255, -30));
+            var page = Rect(book.transform, "RightPage", new Vector2(500, 560), new Vector2(255, -30));
             page.localRotation = Quaternion.Euler(0, 0, -3f);
-            Img(page, "Paper", new Color(0.96f, 0.9f, 0.76f, 0.92f), new Vector2(470, 520), Vector2.zero);
-            Txt(page, title, 40, new Color(0.35f, 0.12f, 0.08f), new Vector2(440, 60), new Vector2(0, 220)).fontStyle = FontStyles.Bold;
-            var b = Txt(page, body, 31, new Color(0.12f, 0.15f, 0.4f), new Vector2(430, 400), new Vector2(0, -30), TextAlignmentOptions.TopLeft);
+            Img(page, "Paper", new Color(0.96f, 0.9f, 0.76f, 0.95f), new Vector2(500, 560), Vector2.zero);
+            Txt(page, title, 46, new Color(0.35f, 0.12f, 0.08f), new Vector2(460, 70), new Vector2(0, 230)).fontStyle = FontStyles.Bold;
+            var b = Txt(page, body, 36, new Color(0.12f, 0.15f, 0.4f), new Vector2(450, 440), new Vector2(0, -40), TextAlignmentOptions.TopLeft);
             b.fontStyle = FontStyles.Italic;
             Txt(book.transform, "(kapatmak için tıkla)", 24, new Color(1, 1, 1, 0.75f), new Vector2(600, 30), new Vector2(0, -430));
             StorySfx.Play("blip");
@@ -497,7 +505,7 @@ namespace PuppetGame.Story
         public IEnumerator CodeEntry(Transform parent, string title, string expected, bool digits, System.Action<bool> done)
         {
             if (parent == null) parent = ChoiceLayer;
-            var win = Window(parent, "CodeEntry", new Vector2(740, digits ? 780 : 440), Vector2.zero);
+            var win = Window(parent, "CodeEntry", new Vector2(680, digits ? 760 : 420), Vector2.zero);
             float top = win.rectTransform.sizeDelta.y / 2f;
             Txt(win.transform, title, 36, Ink, new Vector2(660, 90), new Vector2(0, top - 120));
             top -= 50f;
