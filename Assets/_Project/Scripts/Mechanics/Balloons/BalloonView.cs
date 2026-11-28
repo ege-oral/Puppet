@@ -137,7 +137,7 @@ namespace Puppet.Prototype
             var list = game.Balloons;
             for (int i = 0; i < list.Count && i < slots.Count; i++)
                 if (list[i] == b) slots[i].tapFlash = 1f;
-            keyboard?.GetView(b.key)?.Shake(0.4f);
+            keyboard?.GetView(b.key)?.Shake(0.15f);
         }
 
         void OnGrabbed(Balloon b)
@@ -259,11 +259,12 @@ namespace Puppet.Prototype
                             tint = Color.Lerp(Color.white, DangerTint, p * p);
                             rot = Mathf.Sin(Time.time * (8f + 22f * p)) * 10f * p;
                         }
-                        // Double-press: the first tap gives the cap a little bump.
+                        // Double-press: the first tap gives the cap a soft, slow swell (eased in and out).
                         if (s.tapFlash > 0f)
                         {
-                            s.tapFlash = Mathf.Max(0f, s.tapFlash - Time.deltaTime / 0.2f);
-                            scale *= 1f + 0.15f * Mathf.Sin(s.tapFlash * Mathf.PI);
+                            s.tapFlash = Mathf.Max(0f, s.tapFlash - Time.deltaTime / 0.35f);
+                            float swell = Mathf.Sin(s.tapFlash * Mathf.PI);
+                            scale *= 1f + 0.05f * swell * swell;
                         }
                         break;
                     }
