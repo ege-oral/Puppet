@@ -45,6 +45,15 @@ namespace Puppet.Prototype
         public float follow = 0.05f;
         public float shadowFollow = 0.12f;
 
+        [Header("Fingers (idle life, so the hand never looks frozen)")]
+        public bool fingerMotion = true;
+        [Tooltip("How far a tapping finger presses along its length (sprite uv, ~0.02 = a visible tap).")]
+        public float fingerPress = 0.035f;
+        [Tooltip("Slow sideways drift of each finger (sprite uv).")]
+        public float fingerSway = 0.009f;
+        [Tooltip("Seconds between little finger drums (min, max); anger shortens it.")]
+        public Vector2 drumInterval = new(0.7f, 1.8f);
+
         [Header("Escalation (the hand gets angrier each day)")]
         [Tooltip("0 = calm (Day 1) .. 1 = furious (Day 3): redder, a bigger darker shadow, a tremble.")]
         [Range(0f, 1f)] public float anger;
@@ -55,6 +64,27 @@ namespace Puppet.Prototype
         float jerk, baseShadowScale;
         Vector3 vel, shadowVel;
         float lastX;
+
+        // Finger segments (knuckle.xy, tip.xy) in sprite uv, v up. Drawn hand: traced off GiantHand.png
+        // (tips = the nails resting on the bar). Placeholder: its four vertical fingers.
+        static readonly Vector4[] DrawnFingers =
+        {
+            new(0.36f, 0.665f, 0.21f, 0.40f),
+            new(0.43f, 0.64f, 0.345f, 0.35f),
+            new(0.535f, 0.68f, 0.51f, 0.405f),
+            new(0.65f, 0.672f, 0.725f, 0.417f),
+        };
+        static readonly Vector4[] PlaceholderFingers =
+        {
+            new(0.31f, 0.29f, 0.31f, 0.135f),
+            new(0.44f, 0.29f, 0.44f, 0.10f),
+            new(0.57f, 0.29f, 0.57f, 0.105f),
+            new(0.69f, 0.29f, 0.69f, 0.14f),
+        };
+        static readonly int PressId = Shader.PropertyToID("_Press"), SwayId = Shader.PropertyToID("_Sway");
+        Material fingerMat;
+        readonly float[] tapAt = { -9f, -9f, -9f, -9f };
+        float nextDrum;
 
         void Start()
         {
@@ -79,7 +109,58 @@ namespace Puppet.Prototype
             }
             baseShadowScale = shadowScale;
             baseHandScale = hand.transform.localScale;
+            SetupFingers();
             Snap();
+        }
+
+        void SetupFingers()
+        {
+            if (!fingerMotion) return;
+            var sh = Resources.Load<Shader>("Shaders/PuppeteerHandFingers");
+            if (sh == null || !sh.isSupported) return;
+            fingerMat = new Material(sh) { name = "Hand Fingers (runtime)" };
+            var s = hand.sprite;
+            var tr = s.textureRect; float tw = s.texture.width, th = s.texture.height;
+            fingerMat.SetVector("_UVRect", new Vector4(tr.x / tw, tr.y / th, tr.width / tw, tr.height / th));
+            fingerMat.SetVectorArray("_Fingers", handArt != null ? DrawnFingers : PlaceholderFingers);
+            hand.sharedMaterial = fingerMat;
+            if (shadow != null) shadow.sharedMaterial = fingerMat; // the shadow's fingers move with the hand's
+            nextDrum = Time.time + Random.Range(0.5f, 1.5f);
+        }
+
+        // A tap: quick press down, slower ease back.
+        static float Tap(float x) => x < 0f ? 0f : x < 0.07f ? x / 0.07f : Mathf.Exp(-(x - 0.07f) * 11f);
+
+        void UpdateFingers()
+        {
+            if (fingerMat == null) return;
+            float now = Time.time;
+            if (now >= nextDrum)
+            {
+                // A drum roll across the fingers (either way), or one finger tapping twice.
+                int pattern = Random.Range(0, 3);
+                float stagger = Mathf.Lerp(0.1f, 0.06f, anger);
+                if (pattern == 2) { int k = Random.Range(0, 4); tapAt[k] = now; }
+                else for (int k = 0; k < 4; k++) tapAt[k] = now + (pattern == 0 ? 3 - k : k) * stagger;
+                nextDrum = now + Random.Range(drumInterval.x, drumInterval.y) * Mathf.Lerp(1f, 0.4f, anger);
+                if (pattern == 2) nextDrum = Mathf.Min(nextDrum, now + 0.28f); // the second tap comes quickly
+            }
+            float amp = 1f + 0.5f * anger, clench = Mathf.Max(Mathf.Max(jerk, 0f), squeeze);
+            Vector4 press = default, sway = default;
+            for (int k = 0; k < 4; k++)
+            {
+                // A faint constant shifting of the grip + the taps + a clench when the hand yanks or squeezes.
+                float breathe = Mathf.PerlinNoise(now * 0.7f, k * 3.7f) * 0.3f;
+                press[k] = fingerPress * amp * Mathf.Clamp(breathe + Tap(now - tapAt[k]) + clench, -0.2f, 1.3f);
+                sway[k] = fingerSway * amp * (Mathf.PerlinNoise(k * 5.3f, now * 0.5f) - 0.5f) * 2f;
+            }
+            fingerMat.SetVector(PressId, press);
+            fingerMat.SetVector(SwayId, sway);
+        }
+
+        void OnDestroy()
+        {
+            if (fingerMat != null) Destroy(fingerMat);
         }
 
         // Deniz's hand + bar: sized so its end rings sit where Edmund's arm strings hang, the strings
@@ -165,6 +246,7 @@ namespace Puppet.Prototype
             var tremble = new Vector3(Mathf.PerlinNoise(Time.time * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 9f) - 0.5f, 0f) * (0.06f * anger + 0.1f * squeeze);
             t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick, ref vel, follow);
             hand.color = Color.Lerp(Color.white, angrySkin, Mathf.Clamp01(anger + squeeze * 0.5f));
+            UpdateFingers();
             // Clenching: the hand squashes onto the bar and shakes.
             float sq = squeeze * (1f + 0.15f * Mathf.Sin(Time.time * 40f));
             hand.transform.localScale = new Vector3(baseHandScale.x * (1f - 0.07f * sq), baseHandScale.y * (1f + 0.05f * sq), baseHandScale.z);

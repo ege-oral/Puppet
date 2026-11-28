@@ -325,6 +325,39 @@ namespace Puppet.Prototype
         Keyboard kbNow;
         bool Pressed(Key k) => kbNow[k].isPressed && !downLastFrame.Contains(k);
 
+        // Input buffer. A press only exists for one frame as an edge, so a letter hit a hair before
+        // its balloon shows (anticipating the beat), in the same frame as another letter, or out of
+        // order inside a word used to be thrown away: the key was down but "didn't register".
+        // Instead every press stays "fresh" (with its time) until a balloon uses it or the key is let go.
+        readonly Dictionary<Key, float> freshPress = new();
+        [Header("Input buffer")]
+        [Tooltip("A letter pressed up to this many seconds before its balloon appears still grabs it.")]
+        public float earlyPressGrace = 0.2f;
+        /// <summary>Real time the current balloon (or the whole word) became visible.</summary>
+        float shownAt;
+
+        void TrackPresses()
+        {
+            foreach (var k in keyX.Keys)
+            {
+                if (!kbNow[k].isPressed) freshPress.Remove(k);
+                else if (!downLastFrame.Contains(k)) freshPress[k] = Time.unscaledTime;
+            }
+        }
+
+        /// <summary>The key is down and its press hasn't been used yet, and it isn't a stale hold from before the balloon showed.</summary>
+        bool GrabbedNow(Key k) =>
+            kbNow[k].isPressed && freshPress.TryGetValue(k, out float t) && t >= shownAt - earlyPressGrace;
+
+        /// <summary>A letter of the visible word that is still waiting for its turn (pressing it early is fine).</summary>
+        bool IsUpcomingWordLetter(Key k)
+        {
+            if (task == null || !task.allAtOnce) return false;
+            foreach (var b in balloons)
+                if (b.state == BalloonState.Inflating && b.key == k) return true;
+            return false;
+        }
+
         // Seed with keys already down (e.g. Enter still held after a restart).
         void Start()
         {
@@ -457,6 +490,7 @@ namespace Puppet.Prototype
         {
             var kb = kbNow = Keyboard.current;
             if (kb == null) return;
+            TrackPresses();
 
             if (restartOnEnter && Pressed(Key.Enter))
             {
@@ -618,7 +652,7 @@ namespace Puppet.Prototype
             Key target = step.type == StepType.Swap ? step.swapTo : cur.key;
             foreach (var k in keyX.Keys)
             {
-                if (k == target || !Pressed(k) || IsHeldOrSwapping(k)) continue;
+                if (k == target || !Pressed(k) || IsHeldOrSwapping(k) || IsUpcomingWordLetter(k)) continue;
                 sfx.pitch = 1f;
                 sfx.PlayOneShot(wrongClip);
                 ScreenShake.Add(wrongPressShake);
@@ -630,6 +664,8 @@ namespace Puppet.Prototype
             {
                 if (beat < step.startBeat) return;
                 CurrentStepStarted = true;
+                // Words show every letter at once, so the clock for "pressed too early" starts with the word.
+                if (!(task != null && task.allAtOnce) || stepIndex == 0) shownAt = Time.unscaledTime;
                 if (task != null && task.allAtOnce)
                 {
                     // The whole word pops up together, all on one timer.
@@ -687,8 +723,9 @@ namespace Puppet.Prototype
                 case StepType.Grab:
                 case StepType.Swap:
                     // Lesson 1: a key that's still held from before counts (no lift-and-repress).
-                    if (Pressed(cur.key) || (cur.patient && kbNow[cur.key].isPressed))
+                    if (GrabbedNow(cur.key) || (cur.patient && kbNow[cur.key].isPressed))
                     {
+                        freshPress.Remove(cur.key); // this press is used up
                         // The very first press starts the music.
                         bool clockWasRunning = clock.IsRunning;
                         StartMusic();
@@ -829,6 +866,7 @@ namespace Puppet.Prototype
             missed.key = alt.Value;
             missed.spawnBeat = beat;
             missed.popBeat = beat + duration;
+            shownAt = Time.unscaledTime;
             sfx.pitch = 1f;
             sfx.PlayOneShot(swapClip);
             if (step.type == StepType.Swap)
@@ -970,11 +1008,16 @@ namespace Puppet.Prototype
             int target = held[UnityEngine.Random.Range(0, held.Count)];
             Key from = balloons[target].originalKey;
 
+            // The other letters still held during the swap: the new letter must not ghost with them.
+            var othersHeld = new List<Key>();
+            foreach (int h in held) if (h != target) othersHeld.Add(balloons[h].originalKey);
+
             var far = new List<Key>();
             var any = new List<Key>();
             foreach (var k in keyX.Keys)
             {
                 if (used.Contains(k) || (kbNow != null && kbNow[k].isPressed)) continue;
+                if (KeyGhosting.IsBlocked(othersHeld, k)) continue;
                 any.Add(k);
                 if (Mathf.Abs(keyX[k] - keyX[from]) >= minJump) far.Add(k);
             }

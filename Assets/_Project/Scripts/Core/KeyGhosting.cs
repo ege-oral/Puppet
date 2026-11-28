@@ -52,6 +52,7 @@ namespace Puppet.Prototype
         public static bool IsBlocked(ICollection<Key> held, Key candidate)
         {
             if (held.Count < MinHeldForGhost) return false;
+            if (CompletesSquare(held, candidate)) return true;
             foreach (var c in Combos)
             {
                 if (c.blocked != candidate) continue;
@@ -61,6 +62,50 @@ namespace Puppet.Prototype
                 if (subset) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Built-in rule, no learning needed: two keys on one row plus the two keys under/over them on
+        /// another row (B H N J, or F G V B) is the classic key-matrix rectangle. With three corners
+        /// held, most keyboards (MacBook included) can't report the fourth. Because rows are staggered,
+        /// "under" means the same column or one to either side.
+        /// </summary>
+        public static bool CompletesSquare(ICollection<Key> held, Key candidate)
+        {
+            if (!TryGrid(candidate, out int r, out int c)) return false;
+            foreach (var a in held)
+            {
+                // a: same row as the candidate.
+                if (!TryGrid(a, out int ar, out int ac) || ar != r || ac == c) continue;
+                foreach (var b in held)
+                {
+                    // b: the key under/over the candidate on another row, shifted by at most one column.
+                    if (!TryGrid(b, out int br, out int bc) || br == r) continue;
+                    int shift = bc - c;
+                    if (shift < -1 || shift > 1) continue;
+                    // The fourth corner: under/over a, with the same shift.
+                    int dc = ac + shift;
+                    var row = KeyLayout.Rows[br];
+                    if (dc >= 0 && dc < row.Length && held.Contains(row[dc])) return true;
+                }
+            }
+            return false;
+        }
+
+        static Dictionary<Key, Vector2Int> grid;
+
+        static bool TryGrid(Key key, out int row, out int col)
+        {
+            if (grid == null)
+            {
+                grid = new Dictionary<Key, Vector2Int>();
+                for (int r = 0; r < KeyLayout.Rows.Length; r++)
+                for (int c = 0; c < KeyLayout.Rows[r].Length; c++)
+                    grid[KeyLayout.Rows[r][c]] = new Vector2Int(r, c);
+            }
+            bool found = grid.TryGetValue(key, out var p);
+            row = p.x; col = p.y;
+            return found;
         }
 
         public static int Count => Combos.Count;
