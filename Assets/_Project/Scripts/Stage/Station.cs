@@ -325,7 +325,8 @@ namespace Puppet.Apartment
                 emitAccumulator -= 1f;
                 var p = InkArt.Add("P", transform, InkArt.Blob(size, size, color, 0f),
                     at + new Vector3(Random.Range(-spread.x, spread.x), Random.Range(-spread.y, spread.y), -0.3f), order);
-                p.color = color;
+                var tint = ApartmentSet.CurrentTint; // purple at night, like the rest of the set
+                p.color = new Color(color.r * tint.r, color.g * tint.g, color.b * tint.b, color.a);
                 particles.Add(p.transform);
                 velocities.Add(velocity + new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(-0.2f, 0.2f), 0f) * velocity.magnitude * 0.3f
                                + (gravity ? new Vector3(Random.Range(-1.5f, 1.5f), 0f, 0f) : Vector3.zero));

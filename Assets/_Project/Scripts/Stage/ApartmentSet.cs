@@ -72,8 +72,64 @@ namespace Puppet.Apartment
             if (moonBeam != null) moonBeam.enabled = night;
             foreach (var st in GetComponentsInChildren<Station>(true))
                 foreach (var sr in st.PaintedRenderers) if (sr != null) sr.color = night ? nightTint : Color.white;
+            TintEverything();
             ShowBlanket(blanketShown);
         }
+
+        /// <summary>
+        /// The tint anything new in the apartment should take right now (white by day): e.g. steam
+        /// and splashes the stations spawn while it's night.
+        /// </summary>
+        public static Color CurrentTint { get; private set; } = Color.white;
+
+        // Day colours of everything we tint at night, taken the first time (props, posts, wings, labels...).
+        readonly Dictionary<Object, Color> dayColors = new();
+        MaterialPropertyBlock mpb;
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        /// <summary>
+        /// Night: every sprite, mesh and label in the set goes purple, not just the painted layers
+        /// (the stove, shower, accordion, chair, front posts, wings, calendar text, silhouettes...).
+        /// Things that keep their own colour logic are left alone: the window and moonbeam (their own
+        /// night colours), the task glows and the blanket (driven every frame / by bedtime).
+        /// </summary>
+        void TintEverything()
+        {
+            CurrentTint = night ? nightTint : Color.white;
+            if (!Application.isPlaying) return; // never bake the tint into the scene
+            mpb ??= new MaterialPropertyBlock();
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (Skip(r)) continue;
+                if (r is SpriteRenderer sr)
+                {
+                    if (!dayColors.TryGetValue(sr, out var day)) dayColors[sr] = day = Untinted(sr.color);
+                    sr.color = Tinted(day);
+                }
+                else if (r.TryGetComponent<TextMesh>(out var tm))
+                {
+                    if (!dayColors.TryGetValue(tm, out var day)) dayColors[tm] = day = Untinted(tm.color);
+                    tm.color = Tinted(day);
+                }
+                else if (r is MeshRenderer && r.sharedMaterial != null && r.sharedMaterial.HasProperty(BaseColorId))
+                {
+                    if (!dayColors.TryGetValue(r, out var day)) dayColors[r] = day = r.sharedMaterial.GetColor(BaseColorId);
+                    r.GetPropertyBlock(mpb);
+                    mpb.SetColor(BaseColorId, Tinted(day));
+                    r.SetPropertyBlock(mpb);
+                }
+            }
+        }
+
+        bool Skip(Renderer r) =>
+            r == paintedWindow || r == windowGlass || r == paintedFloorRenderer || r == blanket
+            || (moonBeam != null && r == moonBeam) || r.name == "Glow" || r.name == "P";
+
+        // Painted layers were already set to the night tint above: read them back as white.
+        Color Untinted(Color c) => night && Approximately(c, nightTint) ? new Color(1f, 1f, 1f, c.a) : c;
+        static bool Approximately(Color a, Color b) =>
+            Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
+        Color Tinted(Color day) => night ? new Color(day.r * nightTint.r, day.g * nightTint.g, day.b * nightTint.b, day.a) : day;
 
         float blanketShown;
 

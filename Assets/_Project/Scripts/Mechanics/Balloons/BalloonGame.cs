@@ -613,7 +613,7 @@ namespace Puppet.Prototype
         {
             if (task == null) return;
             foreach (var b in balloons)
-                if (b.state is BalloonState.Held or BalloonState.Inflating or BalloonState.Swapping)
+                if (b.state is BalloonState.Held or BalloonState.Inflating or BalloonState.Swapping or BalloonState.Resisted)
                     b.state = BalloonState.Released;
             SequenceCleared?.Invoke();
             task = null;
@@ -663,7 +663,7 @@ namespace Puppet.Prototype
             bool any = false;
             foreach (var b in balloons)
             {
-                if (b.state != BalloonState.Held) continue;
+                if (b.state is not (BalloonState.Held or BalloonState.Resisted)) continue; // resisted DON'Ts leave with the row
                 b.state = BalloonState.Released;
                 any = true;
             }

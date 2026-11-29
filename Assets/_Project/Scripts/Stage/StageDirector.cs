@@ -26,6 +26,10 @@ namespace Puppet.Apartment
         [Tooltip("Pause in the dark at the top while the set is swapped.")]
         public float hangSeconds = 0.25f;
 
+        [Header("Exit")]
+        [Tooltip("How close to the exit edge (world units) Edmund has to be: walking toward the exit anywhere in this range takes him to the next set.")]
+        public float exitRange = 1.5f;
+
         public bool Busy { get; private set; }
         /// <summary>Day 1 = Monday. Goes up when Edmund leaves a set that ends the day.</summary>
         public int Day { get; private set; } = 1;
@@ -55,7 +59,7 @@ namespace Puppet.Apartment
             if (Busy || current == null || !current.exitOpen || !walker.inputEnabled) return;
             if (current.exitTo == null && string.IsNullOrEmpty(current.exitScene)) return;
             float x = walker.transform.position.x;
-            bool atExit = current.exitOnLeft ? x <= current.WalkMinX + 0.05f : x >= current.WalkMaxX - 0.05f;
+            bool atExit = current.exitOnLeft ? x <= current.WalkMinX + exitRange : x >= current.WalkMaxX - exitRange;
             bool pushing = walker.HasInput && (current.exitOnLeft ? walker.Facing < 0 : walker.Facing > 0);
             if (atExit && pushing) StartCoroutine(Change(current.exitTo, current.exitScene));
         }

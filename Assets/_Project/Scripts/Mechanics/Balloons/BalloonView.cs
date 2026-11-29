@@ -59,6 +59,8 @@ namespace Puppet.Prototype
             public RectTransform pips;   // double-press letter: two dots under the cap
             public Image[] pipDots;
             public float tapFlash;       // double-press: 0 on the first tap, rising to 1 as its dot fades to gold
+            public float leaveTime = -1f; // a resisted DON'T: seconds since the row moved on without it (-1 = still standing)
+            public Vector2 tagPos;       // the tag's resting spot above the cap
         }
 
         static readonly Color Gold = new(1f, 0.82f, 0.3f);
@@ -208,6 +210,7 @@ namespace Puppet.Prototype
                     if (state == BalloonState.Inflating) s.placed = false;
                     // (OnGrabbed sets the flash just before the Held state shows up, so keep it then.)
                     if (state != BalloonState.Held) s.perfectTime = -1f;
+                    s.leaveTime = -1f;
                 }
                 s.animTime += Time.deltaTime;
 
@@ -328,19 +331,30 @@ namespace Puppet.Prototype
                     }
                     case BalloonState.Resisted:
                     {
-                        float t = s.animTime / 0.35f;
-                        scale = Mathf.Lerp(1.2f, 0.2f, t);
-                        alpha = 1f - t;
+                        // Resisted: the DON'T stays in its place in the row (dimmed, still), so there's no
+                        // gap between the letters. It only goes once the row resets without it.
                         tint = CursedTint;
-                        if (t >= 1f) s.done = true;
+                        float settle = Mathf.Clamp01(s.animTime / 0.2f);
+                        scale = Mathf.Lerp(1.15f, 0.9f, settle * settle * (3f - 2f * settle));
+                        alpha = Mathf.Lerp(1f, 0.6f, settle);
+                        if (b == null || b.state != BalloonState.Resisted)
+                        {
+                            if (s.leaveTime < 0f) s.leaveTime = 0f;
+                            s.leaveTime += Time.deltaTime;
+                            float t = s.leaveTime / 0.3f;
+                            scale = Mathf.Lerp(0.9f, 0.2f, t);
+                            alpha = 0.6f * (1f - t);
+                            if (t >= 1f) s.done = true;
+                        }
                         break;
                     }
                     case BalloonState.Released:
                     {
                         float t = s.animTime / 0.45f;
                         scale = 0.9f;
+                        if (cursed) { tint = CursedTint; alpha = 0.6f; } // a resisted DON'T flies off with the row
                         offset = new Vector2(Mathf.Sin(t * 6f + i) * 20f, t * t * 600f);
-                        alpha = 1f - t;
+                        alpha *= 1f - t;
                         if (t >= 1f) s.done = true;
                         break;
                     }
@@ -349,7 +363,7 @@ namespace Puppet.Prototype
                 s.root.anchoredPosition = s.pos + offset;
                 s.root.localScale = new Vector3(scale * flipX, scale, 1f);
                 // Cursed = a cross over the cap instead of words.
-                s.cross.gameObject.SetActive(cursed && state == BalloonState.Inflating);
+                s.cross.gameObject.SetActive(cursed && state is BalloonState.Inflating or BalloonState.Resisted);
                 // Double-press = two dots under the cap; one lights per press.
                 bool showPips = b != null && b.doubleTap && state == BalloonState.Inflating;
                 s.pips.gameObject.SetActive(showPips);
@@ -380,6 +394,23 @@ namespace Puppet.Prototype
                 bool doubleTag = b != null && b.doubleTap && state == BalloonState.Inflating;
                 if (doubleTag) tag = "DOUBLE"; // press it twice
                 s.tag.text = tag; // "DON'T" on cursed balloons, "DOUBLE" on double-press ones, "PERFECT" on on-beat grabs
+                // DOUBLE stays still while its cap shakes: undo the cap's wobble and pulse on the tag
+                // (it still rides up as the cap grows, so it never sits on the letter).
+                var tagRt = s.tag.rectTransform;
+                if (doubleTag)
+                {
+                    tagRt.localRotation = Quaternion.Euler(0f, 0f, -rot);
+                    tagRt.anchoredPosition = Quaternion.Euler(0f, 0f, -rot) * s.tagPos;
+                    float steady = b.patient ? 1f : Mathf.Lerp(0.35f, 1.25f, b.Progress(beat)); // growth without the beat pulse
+                    tagRt.anchoredPosition *= steady / Mathf.Max(0.01f, scale);
+                    tagRt.localScale = new Vector3(1f / Mathf.Max(0.01f, scale * flipX), 1f / Mathf.Max(0.01f, scale), 1f);
+                }
+                else if (tagRt.localScale != Vector3.one || tagRt.localRotation != Quaternion.identity)
+                {
+                    tagRt.localRotation = Quaternion.identity;
+                    tagRt.localScale = Vector3.one;
+                    tagRt.anchoredPosition = s.tagPos;
+                }
                 s.tag.color = cursed ? new Color(0.75f, 0.6f, 0.9f)
                     : doubleTag ? Gold
                     : new Color(Gold.r, Gold.g, Gold.b, flash);
@@ -647,6 +678,7 @@ namespace Puppet.Prototype
             s.tag = Txt("Tag", s.root, 30, new Vector2(0f, capWidth * ArtAspect * 0.5f + 24f));
             s.tag.fontStyle = FontStyle.Bold;
             s.tag.rectTransform.sizeDelta = new Vector2(300f, 40f);
+            s.tagPos = s.tag.rectTransform.anchoredPosition;
 
             s.root.gameObject.SetActive(false);
             return s;
