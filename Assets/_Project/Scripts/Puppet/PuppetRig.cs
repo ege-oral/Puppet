@@ -406,7 +406,9 @@ namespace Puppet.Prototype
 
             float tilt = ((amount[1] + amount[3]) - (amount[0] + amount[2])) * 6f + idle * 2f * hand + aw * pose.barTilt;
             barRoot.localRotation = Quaternion.Euler(0f, barSpin, tilt);
-            if (fullyFree) barLift += dt * (1.5f + barLift * 2f); // the control bar flies away
+            // The control bar flies away - and stops well out of sight (it used to grow without end and
+            // reach Infinity, which broke the strings and spammed "Invalid worldAABB" in the finale).
+            if (fullyFree) barLift = Mathf.Min(barLift + dt * (1.5f + barLift * 2f), 30f);
             barRoot.localPosition = new Vector3(idle * 0.07f * hand, 6.5f + bob * 0.5f + bounce * 0.15f + barLift - settle * 0.6f + aw * pose.barY, 0f);
         }
 

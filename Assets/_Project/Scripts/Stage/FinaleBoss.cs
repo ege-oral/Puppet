@@ -38,6 +38,23 @@ namespace Puppet.Apartment
         public Color fistTint = new(0.24f, 0.17f, 0.27f);
         public float invulnerable = 1.0f;
 
+        [Header("Drawn hand (no control bar): grabs him directly, then brings the iron cage")]
+        [Tooltip("The hand coming down, fingers open like a claw.")]
+        public Sprite grabOpenSprite;
+        [Tooltip("The hand closed around his waist; the gap in the grip is where Edmund goes.")]
+        public Sprite grabClosedSprite;
+        [Tooltip("Phase 1: the hand holding the iron cage it slams down over him (instead of the shadow fists).")]
+        public Sprite cageHandSprite;
+        [Tooltip("World units per drawing pixel for these hand drawings (they share one scale).")]
+        public float artScale = 0.0065f;
+        [Tooltip("Caught under the cage: he's stuck this long before it lifts and he stumbles back.")]
+        public float trapHold = 0.9f;
+        // Measured on the drawings (pixels, top-left origin).
+        static readonly Vector2 GripGapPx = new(281f, 616f);   // HandGrab_Closed: centre of the grip
+        const float CageBottomPx = 855f, CageCentrePx = 234f;  // HandCage_*: bottom ring, cage axis
+        const float TorsoAboveFeet = 1.3f;
+        bool Drawn => grabOpenSprite != null && grabClosedSprite != null;
+
         public enum Phase { None, Grab, Run, AtDoor }
         public Phase Current { get; private set; }
         public int Hits { get; private set; }
@@ -75,9 +92,10 @@ namespace Puppet.Apartment
             // The hand comes back down, bigger and angrier, and closes on him.
             var big = BigHand();
             var t = big.transform;
-            float headY = 2.1f;
             sfx.PlayOneShot(whoosh);
-            yield return StringSnip.Animate(0.55f, u => t.position = new Vector3(x, Mathf.Lerp(12f, headY, u * u), -0.1f));
+            // The drawn hand comes down open, like a claw, and closes around his waist.
+            yield return StringSnip.Animate(0.55f, u => t.position = HandAt(x, 0f) + Vector3.up * Mathf.Lerp(10f, 0f, 1f - (1f - u) * (1f - u)));
+            if (Drawn) SetHandSprite(big, grabClosedSprite);
             ScreenShake.Add(0.4f);
             edmund.SetFace("Surprised");
             yield return new WaitForSeconds(0.25f);
@@ -87,7 +105,7 @@ namespace Puppet.Apartment
             {
                 float y = grabLift * u * u * u;
                 Lift(y);
-                t.position = new Vector3(x, headY + y, -0.1f);
+                t.position = HandAt(x, y);
             });
             yield return new WaitForSeconds(0.3f);
 
@@ -106,12 +124,14 @@ namespace Puppet.Apartment
             {
                 float y = grabLift * (1f - (1f - Mathf.Pow(1f - u, 3f)));
                 Lift(y);
-                t.position = new Vector3(x, headY + y, -0.1f);
+                t.position = HandAt(x, y);
             });
             Lift(0f);
             ScreenShake.Add(0.3f);
             edmund.SetFace("Dizzy");
-            yield return StringSnip.Animate(0.6f, u => t.position = new Vector3(x, headY + u * u * 12f, -0.1f));
+            if (Drawn) SetHandSprite(big, grabOpenSprite); // lets go
+            var letGo = t.position;
+            yield return StringSnip.Animate(0.6f, u => t.position = letGo + Vector3.up * (u * u * 12f));
             Destroy(big.gameObject);
 
             walker.holdAtX = null;
@@ -150,8 +170,31 @@ namespace Puppet.Apartment
             stageCam.liftY = y;
         }
 
+        /// <summary>Where the grabbing hand sits with Edmund's feet at <paramref name="feetY"/>: the grip
+        /// gap on his waist (drawn hand), or above his head (the old hand with the bar).</summary>
+        Vector3 HandAt(float x, float feetY)
+        {
+            if (!Drawn) return new Vector3(x, feetY + 2.1f, -0.1f);
+            var r = grabClosedSprite.rect;
+            float dx = (GripGapPx.x - r.width * 0.5f) * artScale, dy = (r.height * 0.5f - GripGapPx.y) * artScale;
+            return new Vector3(x - dx, feetY + TorsoAboveFeet - dy, -0.1f);
+        }
+
+        void SetHandSprite(SpriteRenderer sr, Sprite sp)
+        {
+            sr.sprite = sp;
+            sr.transform.localScale = Vector3.one * (artScale * sp.pixelsPerUnit);
+        }
+
         SpriteRenderer BigHand()
         {
+            if (Drawn)
+            {
+                var d = new GameObject("The Hand (grab)").AddComponent<SpriteRenderer>();
+                d.sortingOrder = 30; // in front of him: he's in its fist
+                SetHandSprite(d, grabOpenSprite);
+                return d;
+            }
             var sr = new GameObject("The Hand (grab)").AddComponent<SpriteRenderer>();
             sr.sprite = hand != null ? hand.HandSprite : null;
             sr.color = hand != null ? Color.Lerp(Color.white, hand.angrySkin, 1f) : Color.white;
@@ -223,11 +266,17 @@ namespace Puppet.Apartment
         {
             // Warning: a shadow disc grows on the floor where it will land.
             var disc = Prims.GlowBox(null, "Fist Shadow", new Vector3(x, 0.02f, 0f), new Vector3(0.2f, 0.004f, 0.15f), new Color(0.02f, 0.01f, 0.02f), PrimitiveType.Cylinder);
-            var fist = new GameObject("Shadow Fist").AddComponent<SpriteRenderer>();
-            fist.sprite = hand != null ? hand.HandSprite : null;
-            fist.color = new Color(fistTint.r, fistTint.g, fistTint.b, 0f);
-            fist.sortingOrder = 25;
-            fist.transform.localScale = Vector3.one * FitWidth(fist.sprite, 2.4f);
+            var fist = new GameObject(cageHandSprite != null ? "Cage Hand" : "Shadow Fist").AddComponent<SpriteRenderer>();
+            bool cage = cageHandSprite != null;
+            fist.sprite = cage ? cageHandSprite : hand != null ? hand.HandSprite : null;
+            var tint = cage ? Color.white : fistTint; // the cage keeps its drawn colours
+            fist.color = new Color(tint.r, tint.g, tint.b, 0f);
+            fist.sortingOrder = 25; // in front of him: caught, he's behind the bars
+            fist.transform.localScale = Vector3.one * (cage ? artScale * fist.sprite.pixelsPerUnit : FitWidth(fist.sprite, 2.4f));
+            // Cage: its bottom ring lands on the floor, its axis over the mark.
+            float landY = cage ? (CageBottomPx - fist.sprite.rect.height * 0.5f) * artScale : 0.9f;
+            float axisX = cage ? x + (fist.sprite.rect.width * 0.5f - CageCentrePx) * artScale : x;
+            float hoverLow = cage ? landY + 3.2f : 4.3f;
             float fall = 0.2f;
             for (float t = 0f; t < telegraph; t += Time.deltaTime)
             {
@@ -235,23 +284,31 @@ namespace Puppet.Apartment
                 disc.localScale = new Vector3(Mathf.Lerp(0.2f, 1.7f, k), 0.004f, Mathf.Lerp(0.15f, 1.1f, k));
                 // The fist sinks into view above its target (you see it coming), then slams down.
                 float f = Mathf.Clamp01((t - (telegraph - fall)) / fall);
-                float hover = Mathf.Lerp(9f, 4.3f, 1f - Mathf.Pow(1f - Mathf.Clamp01(t / (telegraph - fall)), 3f));
-                fist.transform.position = new Vector3(x, Mathf.Lerp(hover, 0.9f, f * f), -0.3f);
-                fist.color = new Color(fistTint.r, fistTint.g, fistTint.b, Mathf.Clamp01(k * 2f) * 0.95f);
+                float hover = Mathf.Lerp(hoverLow + 4.7f, hoverLow, 1f - Mathf.Pow(1f - Mathf.Clamp01(t / (telegraph - fall)), 3f));
+                fist.transform.position = new Vector3(axisX, Mathf.Lerp(hover, landY, f * f), -0.3f);
+                fist.color = new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(k * 2f) * (cage ? 1f : 0.95f));
                 yield return null;
             }
-            fist.transform.position = new Vector3(x, 0.9f, -0.3f);
+            fist.transform.position = new Vector3(axisX, landY, -0.3f);
 
             // Impact.
             ScreenShake.Add(0.3f);
             sfx.pitch = Random.Range(0.85f, 1.05f);
             sfx.PlayOneShot(thud);
+            bool caught = false;
             if (Current == Phase.Run && invulnT <= 0f && !knocked && Mathf.Abs(walker.transform.position.x - x) < hitRadius)
+            {
+                caught = true;
                 StartCoroutine(Knocked());
+            }
+            // Caught under the cage: it stays down a moment (he rattles the bars), then lifts away.
+            if (cage && caught) yield return new WaitForSeconds(trapHold);
 
+            var down = fist.transform.position;
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.35f)
             {
-                var c = fist.color; c.a = 0.95f * (1f - t); fist.color = c;
+                var c = fist.color; c.a = (cage ? 1f : 0.95f) * (1f - t); fist.color = c;
+                if (cage) fist.transform.position = down + Vector3.up * (t * t * 4f);
                 disc.localScale *= 0.96f;
                 yield return null;
             }
@@ -270,6 +327,16 @@ namespace Puppet.Apartment
             edmund.SetFace("Dizzy");
             walker.inputEnabled = false;
             float x = walker.transform.position.x;
+            if (cageHandSprite != null)
+            {
+                // Stuck under the cage first: he rattles the bars until it lifts.
+                walker.holdAtX = x;
+                for (float t = 0f; t < trapHold; t += Time.deltaTime)
+                {
+                    walker.transform.position = new Vector3(x + Mathf.Sin(t * 60f) * 0.04f, walker.transform.position.y, walker.transform.position.z);
+                    yield return null;
+                }
+            }
             walker.holdAtX = Mathf.Max(finale.WalkMinX, x - knockback);
             // A little bounce as he's thrown back.
             float y0 = walker.transform.position.y;

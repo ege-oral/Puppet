@@ -45,6 +45,23 @@ namespace Puppet.PrototypeEditor
                     EditorUtility.SetDirty(set);
                 }
 
+            // The finale: the hand grabs him with its fingers, then comes with the iron cage.
+            Sprite C(string n) => AssetDatabase.LoadAllAssetsAtPath("Assets/_Game/Art/Characters/" + n + ".png").OfType<Sprite>().FirstOrDefault();
+            foreach (var boss in Object.FindObjectsByType<FinaleBoss>(FindObjectsInactive.Include))
+            {
+                boss.grabOpenSprite = C("HandGrab_Open");
+                boss.grabClosedSprite = C("HandGrab_Closed");
+                boss.cageHandSprite = C("HandCage_0");
+                EditorUtility.SetDirty(boss);
+            }
+            foreach (var duel in Object.FindObjectsByType<FinaleDuel>(FindObjectsInactive.Include))
+            {
+                duel.cageStates = new[] { C("HandCage_0"), C("HandCage_1"), C("HandCage_2"), C("HandCage_3") };
+                duel.cageAlone = C("Cage");
+                duel.cageWaitSide = 1.6f; // beside him, fully in frame
+                EditorUtility.SetDirty(duel);
+            }
+
             var chair = S("Prop_Chair");
             foreach (var st in Object.FindObjectsByType<Station>(FindObjectsInactive.Include))
                 if (st.kind == StationKind.Accordion && chair != null)
