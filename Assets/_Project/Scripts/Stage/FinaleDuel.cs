@@ -103,6 +103,8 @@ namespace Puppet.Apartment
         public Sprite creditsBackdrop;
         [Tooltip("Rolled up after the card, in this order.")]
         public string[] credits = { "Unstrung", "team EG2F", "Deniz", "Ege", "Efe" };
+        [Tooltip("After the credits Edmund walks to the middle of the stage, stops dead and says this. Empty = no walk-on.")]
+        public string endingLine = "It was all you... wasn't it?";
         [Tooltip("Out of the broken cage he steps this far (negative = back to the left, into the light, clear of the cage that drops on the hand).")]
         public float stepOut = -2.6f;
         const float CageBottomPx = 855f, CageCentrePx = 234f; // on the HandCage drawings
@@ -540,8 +542,14 @@ namespace Puppet.Apartment
             edmund.SetFace("Happy");                  // (OBEY's own face is a glum one: not tonight)
             sfx.PlayOneShot(snap, 0.4f);              // heel click
             yield return new WaitForSeconds(0.6f + saluteHold); // the hand is up at his brow
-            Puppet.Menu.CurtainTransition.Close(curtainLeft, curtainRight, curtainHoldSeconds, menuScene, card: endCard,
+            var final = Puppet.Menu.CurtainTransition.Close(curtainLeft, curtainRight, curtainHoldSeconds, menuScene, card: endCard,
                 backdrop: creditsBackdrop, credits: credits);
+            // After the credits he walks on one last time (his own art, strings cut), stops dead, and turns it on you.
+            if (!string.IsNullOrEmpty(endingLine))
+            {
+                final.edmundArt = edmund.art;
+                final.edmundLine = endingLine;
+            }
             yield return new WaitForSeconds(0.9f);
             edmund.SetFace("Happy");
         }

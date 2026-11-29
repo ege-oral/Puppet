@@ -1,5 +1,6 @@
 using System.Collections;
 using Puppet.Apartment;
+using Puppet.Prototype;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -65,13 +66,32 @@ namespace Puppet.Menu
         string[] credits;
         RectTransform scroll;     // the card + the credits, rolling up inside the arch
         float cardBaseY = 60f, scrollEnd;
+        RectTransform creditTitle, creditNames;
+
+        [Tooltip("Where the game's name settles once the other credits fade (canvas px above the screen centre; " +
+                 "just under the valance). It stays there to the end.")]
+        public float titleRestY = 250f;
+        [Tooltip("Seconds after the credits fade before Edmund walks on.")]
+        public float edmundDelay = 2f;
 
         [Tooltip("Seconds on the card before the credits start rolling.")]
         public float creditsDelay = 3f;
-        [Tooltip("Credits roll speed (canvas px per second).")]
-        public float creditsSpeed = 110f;
+        [Tooltip("Seconds for the one slide that brings all the credits in.")]
+        public float creditsSlideSeconds = 1.8f;
+        [Tooltip("Seconds the credits stay up, all at once, before they fade away.")]
+        public float creditsHoldSeconds = 4f;
         [Tooltip("Shown once the credits have stopped (and the hold has passed): any key goes back to the menu.")]
         public string backPrompt = "Press any key to return to the main menu";
+
+        [Header("After the credits: Edmund walks on (set by whoever closes the show; empty art = no Edmund)")]
+        public PuppetRig.Art edmundArt;
+        [Tooltip("What he says once he's stopped dead in the middle of the stage.")]
+        public string edmundLine = "It was all you... wasn't it?";
+        public string walkFace = "Happy", stopFace = "Surprised", lineFace = "Sad";
+        [Tooltip("Walking speed (canvas px per second).")]
+        public float edmundSpeed = 230f;
+        [Tooltip("Seconds he stands frozen after stopping, before he speaks.")]
+        public float edmundBeat = 1.4f;
 
         // The stage opening in UI_MenuBackdrop (1672 x 941), on the 1920 x 1080 canvas: inside the
         // arch and the valance, between the tied-back curtains.
@@ -103,18 +123,35 @@ namespace Puppet.Menu
 
             if (scroll != null && credits != null && credits.Length > 0)
             {
-                // A few seconds on "To Be Continued", then the whole thing rolls up and the names follow.
+                // A few seconds on "To Be Continued", then one slide: the card goes up and out and all the
+                // credits arrive together. They hold for a glance, then fade away.
                 for (float t = 0f; t < creditsDelay; t += Time.unscaledDeltaTime) { SwayCard(); yield return null; }
-                float y = 0f;
-                for (float v = 0f; y < scrollEnd; )
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / creditsSlideSeconds)
                 {
-                    v = Mathf.MoveTowards(v, creditsSpeed, creditsSpeed * Time.unscaledDeltaTime); // eases in
-                    float left = scrollEnd - y;
-                    y += Mathf.Min(v, Mathf.Max(18f, left * 1.4f)) * Time.unscaledDeltaTime;        // eases out
-                    scroll.anchoredPosition = new Vector2(0f, Mathf.Min(y, scrollEnd));
+                    scroll.anchoredPosition = new Vector2(0f, scrollEnd * EaseInOut(t));
                     SwayCard();
                     yield return null;
                 }
+                scroll.anchoredPosition = new Vector2(0f, scrollEnd);
+                yield return new WaitForSecondsRealtime(creditsHoldSeconds);
+                // The team and the names fade; the game's name rises a little and stays.
+                var group = creditNames.GetComponent<CanvasGroup>();
+                // Title's height on the canvas = the opening's top + the roll + its own place in the roll.
+                float titleFrom = creditTitle.anchoredPosition.y;
+                float titleCanvasY = OpeningCentre.y + OpeningSize.y * 0.5f + scroll.anchoredPosition.y + titleFrom;
+                float titleTo = titleFrom + (titleRestY - titleCanvasY);
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 1.2f)
+                {
+                    group.alpha = 1f - Mathf.Clamp01(t / 0.7f);
+                    creditTitle.anchoredPosition = new Vector2(0f, Mathf.Lerp(titleFrom, titleTo, EaseInOut(t)));
+                    yield return null;
+                }
+                group.alpha = 0f;
+                creditTitle.anchoredPosition = new Vector2(0f, titleTo);
+                yield return new WaitForSecondsRealtime(edmundDelay);
+
+                if (edmundArt != null && edmundArt.IsSet)
+                    yield return EdmundWalksOn();
             }
 
             for (float t = 0f; t < holdSeconds; t += Time.unscaledDeltaTime) { SwayCard(); yield return null; }
@@ -140,6 +177,123 @@ namespace Puppet.Menu
                 kb = UnityEngine.InputSystem.Keyboard.current;
             }
             SceneManager.LoadScene(thenScene);
+        }
+
+        // The credits fade from the opening, and Edmund walks on from behind the left curtain,
+        // happy, hopping like the marionette he was... and stops dead in the middle of the stage.
+        // A frozen beat, then he turns it on you.
+        IEnumerator EdmundWalksOn()
+        {
+            const float FloorY = -405f;     // feet in the middle of the spotlight on the stage boards (UI_MenuBackdrop, 87% down)
+
+            // He's clipped to the opening, so he steps out from behind the tied-back curtain.
+            var stage = new GameObject("Edmund Stage", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
+            stage.SetParent(transform, false);
+            stage.sizeDelta = new Vector2(OpeningSize.x, 1080f);
+            stage.SetSiblingIndex(left.GetSiblingIndex()); // behind the curtain panels
+            var ed = new StageEdmund(stage, edmundArt, 95f);
+            ed.SetFace(walkFace);
+            float x = -OpeningSize.x * 0.5f - 130f, phase = 0f;
+            ed.root.anchoredPosition = new Vector2(x, FloorY);
+
+            while (x < 0f)
+            {
+                float dt = Time.unscaledDeltaTime;
+                x = Mathf.Min(0f, x + edmundSpeed * dt);
+                phase += dt * Mathf.PI / 0.42f; // a step every 0.42 s
+                ed.root.anchoredPosition = new Vector2(x, FloorY);
+                ed.Pose(phase, 1f, 4f, Time.unscaledTime); // leaning into the walk
+                yield return null;
+            }
+
+            // Dead stop: legs snap straight, the body pitches forward from the feet and rocks back.
+            ed.SetFace(stopFace);
+            for (float t = 0f; t < edmundBeat; t += Time.unscaledDeltaTime)
+            {
+                float lean = 12f * Mathf.Exp(-5f * t) * Mathf.Cos(t * 16f);
+                ed.Pose(0f, 0f, lean, 0f); // frozen: no idle sway yet
+                yield return null;
+            }
+
+            // Then he looks straight at you.
+            ed.SetFace(lineFace);
+            var bubble = BuildBubble(edmundLine, new Vector2(0f, FloorY + ed.Height + 20f), out var bubbleText);
+            int n = edmundLine.Length;
+            float shown = 0f, pop = 0f;
+            while (shown < n || pop < 1f)
+            {
+                float dt = Time.unscaledDeltaTime;
+                pop = Mathf.Min(1f, pop + dt / 0.28f);
+                bubble.localScale = Vector3.one * EaseOutBack(pop);
+                if (pop > 0.5f) shown = Mathf.Min(n, shown + dt * 22f); // characters per second
+                int c = Mathf.FloorToInt(shown);
+                // The rest of the line is there but clear, so the words don't shift as they appear.
+                bubbleText.text = edmundLine.Substring(0, c) + "<color=#00000000>" + edmundLine.Substring(c) + "</color>";
+                ed.Pose(0f, 0f, 0f, Time.unscaledTime);
+                yield return null;
+            }
+            bubbleText.text = edmundLine;
+
+            // He stays there, breathing, while the way back fades in.
+            StartCoroutine(Idle(ed));
+        }
+
+        IEnumerator Idle(StageEdmund ed)
+        {
+            while (ed.root != null)
+            {
+                ed.Pose(0f, 0f, 0f, Time.unscaledTime);
+                yield return null;
+            }
+        }
+
+        // A paper speech bubble, its tail pointing down to the head below.
+        RectTransform BuildBubble(string line, Vector2 tailTip, out Text text)
+        {
+            var rt = new GameObject("Edmund Bubble", typeof(RectTransform)).GetComponent<RectTransform>();
+            rt.SetParent(transform, false);
+            rt.SetSiblingIndex(left.GetSiblingIndex());
+            rt.anchoredPosition = tailTip;
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.sizeDelta = Vector2.zero;
+            rt.localScale = Vector3.zero;
+
+            text = CreditLine(line, 38, InkArt.Ink);
+            Destroy(text.GetComponent<Outline>());
+            float w = text.preferredWidth + 56f, h = 74f, rise = 26f;
+
+            var tail = new GameObject("Tail", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            tail.SetParent(rt, false);
+            tail.anchorMin = tail.anchorMax = new Vector2(0.5f, 0f);
+            tail.sizeDelta = new Vector2(32f, 32f);
+            tail.anchoredPosition = new Vector2(0f, rise);
+            tail.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var timg = tail.GetComponent<Image>();
+            timg.sprite = InkArt.Box(0.32f, 0.32f, InkArt.Cream, hatch: 0f, radius: 0.04f, ink: 0.04f);
+            timg.raycastTarget = false;
+
+            var box = new GameObject("Box", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            box.SetParent(rt, false);
+            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0f);
+            box.pivot = new Vector2(0.5f, 0f);
+            box.sizeDelta = new Vector2(w, h);
+            box.anchoredPosition = new Vector2(0f, rise + 8f);
+            var bimg = box.GetComponent<Image>();
+            bimg.sprite = InkArt.Box(w / 100f, h / 100f, InkArt.Cream, hatch: 0.12f, radius: 0.3f, ink: 0.06f);
+            bimg.raycastTarget = false;
+
+            text.rectTransform.SetParent(box, false);
+            text.rectTransform.anchorMin = Vector2.zero;
+            text.rectTransform.anchorMax = Vector2.one;
+            text.rectTransform.offsetMin = new Vector2(0f, 6f);
+            text.rectTransform.offsetMax = Vector2.zero;
+            return rt;
+        }
+
+        static float EaseOutBack(float x)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
         }
 
         void BuildCard(Sprite card)
@@ -231,21 +385,32 @@ namespace Puppet.Menu
             img.preserveAspect = true;
             img.raycastTarget = false;
 
-            // The names, in order, below the card (out of sight until the roll).
-            float y = -(h - cardBaseY) - OpeningSize.y * 0.55f;
-            float lastCentre = y;
+            // The credits, as one block that fits the opening at a glance (out of sight below the card
+            // until the slide): the game's name, the team under it, then everyone's names side by side.
+            float top = -(h - cardBaseY) - OpeningSize.y * 0.55f;
+            var cream = new Color(0.97f, 0.9f, 0.78f);
+            int names = credits == null ? 0 : Mathf.Max(0, credits.Length - 2);
+            // The team and the names fade after their glance; the game's name stays up to the end.
+            creditNames = new GameObject("Names", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
+            creditNames.SetParent(scroll, false);
+            creditNames.anchorMin = creditNames.anchorMax = new Vector2(0.5f, 1f);
+            creditNames.sizeDelta = Vector2.zero;
             for (int i = 0; credits != null && i < credits.Length; i++)
             {
-                bool head = i < 2; // the town and the team head the bill; then the cast
-                int size = i == 0 ? 120 : i == 1 ? 72 : 92;
-                var line = CreditLine(credits[i], size, i == 0 ? InkArt.Brass : new Color(0.97f, 0.9f, 0.78f));
-                line.rectTransform.SetParent(scroll, false);
-                line.rectTransform.anchoredPosition = new Vector2(0f, y);
-                lastCentre = y;
-                y -= head ? (i == 0 ? 150f : 190f) : 140f;
+                int size = i == 0 ? 110 : i == 1 ? 64 : 76;
+                var line = CreditLine(credits[i], size, i == 0 ? InkArt.Brass : cream);
+                line.rectTransform.SetParent(i == 0 ? scroll : creditNames, false);
+                if (i == 0) creditTitle = line.rectTransform;
+                if (i < 2) line.rectTransform.anchoredPosition = new Vector2(0f, top - i * 130f);
+                else
+                {
+                    line.rectTransform.sizeDelta = new Vector2(300f, size * 1.6f);
+                    line.rectTransform.anchoredPosition = new Vector2((i - 2 - (names - 1) * 0.5f) * 270f, top - 250f);
+                }
             }
-            // Roll until the last name sits in the middle of the opening.
-            scrollEnd = -lastCentre - OpeningSize.y * 0.5f;
+            // One slide: the card goes up and out, the block comes to rest in the middle of the opening.
+            float blockCentre = top - (names > 0 ? 125f : credits != null && credits.Length > 1 ? 65f : 0f);
+            scrollEnd = -blockCentre - OpeningSize.y * 0.5f;
 
             // All of it behind the curtain panels.
             vrt.SetAsFirstSibling();

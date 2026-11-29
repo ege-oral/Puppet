@@ -46,6 +46,28 @@ namespace Puppet.Menu
         [Tooltip("Empty = Resources/Fonts/PirataOne-Regular.")]
         public Font font;
 
+        [Header("Edmund peeking from behind the right curtain")]
+        [Tooltip("Edmund's head (Assets/_Game/Art/Edmund/Edmund_Head). Empty, or no backdrop = no peeking.")]
+        public Sprite peekHead;
+        [Tooltip("Head width in canvas px (1920x1080).")]
+        public float peekHeadWidth = 210f;
+        [Tooltip("Head centre height, as a fraction of the screen from the bottom. 0.56 = just above the curtain's " +
+                 "tie-back knot, about where Edmund's head would be if he stood behind it.")]
+        [Range(0f, 1f)] public float peekHeight = 0.56f;
+        [Tooltip("Upward tilt of the head (degrees; + = crown leaning out towards the stage, chin up).")]
+        public float peekTilt = 14f;
+        [Tooltip("How far past the curtain edge the head pokes out, in canvas px (0 = hidden right at the edge). ~100 shows one eye.")]
+        public float peekOut = 100f;
+        [Tooltip("How much further he slides out on a curious lean (canvas px).")]
+        public float peekLeanOut = 40f;
+        [Tooltip("Inner edge of the right curtain painted on the backdrop: (x, y) as fractions of the backdrop, " +
+                 "y from the bottom, listed top to bottom. Edmund is hidden to the right of this line.")]
+        public Vector2[] curtainEdge =
+        {
+            new(0.752f, 0.851f), new(0.761f, 0.745f), new(0.791f, 0.639f), new(0.821f, 0.575f),
+            new(0.859f, 0.511f), new(0.865f, 0.458f), new(0.858f, 0.373f), new(0.844f, 0.299f), new(0.830f, 0.214f),
+        };
+
         [Header("Words")]
         public string title = "Unstrung";
         public string tagline = "Do you believe you ever had a choice?";
@@ -83,6 +105,10 @@ namespace Puppet.Menu
         AudioSource music;
         bool starting;
         float shown;
+        RectTransform peekRt;
+        float peekEdgeX, peekHiddenX; // curtain edge at the head's height / furthest right across it (fractions)
+        float peekAmount, peekLean, nextPeekMood, peekMoodUntil;
+        int peekMood; // 0 = idle, 1 = curious lean out, 2 = shy duck back
 
         static Color Ink => InkArt.Ink;
         static Color Cream => InkArt.Cream;
@@ -137,6 +163,8 @@ namespace Puppet.Menu
             // The tagline hangs from the sign and swings a beat behind it.
             if (taglineRt != null)
                 taglineRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f - 0.7f) * titleSway * 0.8f);
+
+            UpdatePeek(dt, now);
 
             // Only a hovered button looks different (warm, half-pressed); the rest are back to normal.
             Pop(startRt, startButton, dt, Hovered(startRt), null, StartPos);
@@ -247,6 +275,10 @@ namespace Puppet.Menu
                 frt.anchoredPosition = new Vector2(0f, -20f);
             }
 
+            // Edmund, peeking out from behind the right curtain (only the painted backdrop has one).
+            if (backdrop != null && peekHead != null && curtainEdge != null && curtainEdge.Length >= 2)
+                BuildPeek(root);
+
             // Title: a sign hanging on two strings from the fly space.
             var titleGo = new GameObject("Title", typeof(RectTransform));
             titleRt = (RectTransform)titleGo.transform;
@@ -321,6 +353,101 @@ namespace Puppet.Menu
             Stretch(fade.rectTransform);
             fade.raycastTarget = false;
             SetFade(1f);
+        }
+
+        // ---------- Edmund peeking ----------
+
+        // The curtain is painted into the backdrop, so "behind" it means clipped along its edge:
+        // a full-screen mask (stretched exactly like the backdrop) that is solid left of the
+        // curtain's inner edge and empty right of it. The head slides out from the empty side.
+        void BuildPeek(RectTransform root)
+        {
+            const int W = 1024, H = 576;
+            var tex = new Texture2D(W, H, TextureFormat.Alpha8, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new byte[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                int edge = Mathf.RoundToInt(CurtainEdgeX((y + 0.5f) / H) * W);
+                for (int x = 0; x < W; x++) px[y * W + x] = (byte)(x < edge ? 255 : 0);
+            }
+            tex.SetPixelData(px, 0);
+            tex.Apply(false, true);
+            var clip = NewImage("Curtain Clip", root, Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), 100f), Color.white);
+            Stretch(clip.rectTransform);
+            clip.raycastTarget = false;
+            clip.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+
+            var head = NewImage("Edmund Head", clip.rectTransform, peekHead, Color.white);
+            head.raycastTarget = false;
+            head.preserveAspect = true;
+            peekRt = head.rectTransform;
+            peekRt.anchorMin = peekRt.anchorMax = new Vector2(0f, peekHeight);
+            var size = peekHead.rect.size;
+            peekRt.sizeDelta = new Vector2(peekHeadWidth, peekHeadWidth * size.y / Mathf.Max(1f, size.x));
+            peekRt.pivot = new Vector2(0.5f, 0.5f);
+            // Upright, tipped a little up as he looks round the curtain. Only ever slides in x.
+            peekRt.localRotation = Quaternion.Euler(0f, 0f, peekTilt);
+            // As fractions; turned into canvas px each frame. The edge slants, so "hidden" clears its
+            // furthest point anywhere across the head's height.
+            peekEdgeX = CurtainEdgeX(peekHeight);
+            float halfH = peekRt.sizeDelta.y / 1080f * 0.6f;
+            peekHiddenX = Mathf.Max(CurtainEdgeX(peekHeight - halfH), CurtainEdgeX(peekHeight), CurtainEdgeX(peekHeight + halfH));
+            nextPeekMood = Time.unscaledTime + 6f;
+            SetPeek(0f, 0f, 0f);
+        }
+
+        // Curtain edge x (fraction of the backdrop) at height v (fraction from the bottom).
+        float CurtainEdgeX(float v)
+        {
+            var e = curtainEdge;
+            if (v >= e[0].y) return e[0].x;
+            for (int i = 1; i < e.Length; i++)
+                if (v >= e[i].y)
+                    return Mathf.Lerp(e[i].x, e[i - 1].x, Mathf.InverseLerp(e[i].y, e[i - 1].y, v));
+            return e[e.Length - 1].x;
+        }
+
+        void UpdatePeek(float dt, float now)
+        {
+            if (peekRt == null) return;
+            // Out once the menu has faded in; back behind the curtain when Start is pressed.
+            float target = starting ? 0f : (shown > 0.95f ? 1f : 0f);
+            if (!starting && now >= nextPeekMood)
+            {
+                // Every so often: a curious lean further out, or a shy duck back in.
+                peekMood = Random.value < 0.6f ? 1 : 2;
+                peekMoodUntil = now + (peekMood == 1 ? Random.Range(1.4f, 2.2f) : Random.Range(0.8f, 1.3f));
+                nextPeekMood = now + Random.Range(6f, 11f);
+            }
+            if (now >= peekMoodUntil) peekMood = 0;
+            float lean = starting ? 0f : peekMood == 1 ? 1f : 0f;
+            if (!starting && peekMood == 2) target = 0.25f;
+
+            float speed = starting ? 9f : 3.5f;
+            peekAmount = Mathf.Lerp(peekAmount, target, 1f - Mathf.Exp(-speed * dt));
+            peekLean = Mathf.Lerp(peekLean, lean, 1f - Mathf.Exp(-3f * dt));
+            SetPeek(peekAmount, peekLean, now);
+        }
+
+        void SetPeek(float amount, float lean, float now)
+        {
+            // Read every frame so the Inspector values can be tuned live in Play mode.
+            peekRt.anchorMin = peekRt.anchorMax = new Vector2(0f, peekHeight);
+            var size = peekHead.rect.size;
+            peekRt.sizeDelta = new Vector2(peekHeadWidth, peekHeadWidth * size.y / Mathf.Max(1f, size.x));
+            peekRt.localRotation = Quaternion.Euler(0f, 0f, peekTilt);
+            peekEdgeX = CurtainEdgeX(peekHeight);
+            float halfH = peekRt.sizeDelta.y / 1080f * 0.6f;
+            peekHiddenX = Mathf.Max(CurtainEdgeX(peekHeight - halfH), peekEdgeX, CurtainEdgeX(peekHeight + halfH));
+
+            var parent = (RectTransform)peekRt.parent;
+            float edge = peekEdgeX * parent.rect.width;
+            float half = peekRt.sizeDelta.x * 0.55f; // half its width, plus a little for the tilt
+            float hiddenX = peekHiddenX * parent.rect.width + half + 20f; // whole head tucked behind the velvet
+            // Idle: a slow little creep in and out, sideways only.
+            float creep = Mathf.Sin(now * 0.9f) * 6f * amount;
+            float outX = edge + half - peekOut - lean * peekLeanOut + creep;
+            peekRt.anchoredPosition = new Vector2(Mathf.Lerp(hiddenX, outX, amount), 0f);
         }
 
         Button NewButton(string name, RectTransform parent, string label, Vector2 pos, Vector2 size, int fontSize,
