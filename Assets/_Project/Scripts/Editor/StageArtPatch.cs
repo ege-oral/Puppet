@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Puppet.PrototypeEditor
 {
     /// <summary>
-    /// Menu: Puppet ▸ Apply New Art to Efe's Stage (in place). Puts the latest drawings into the
+    /// Menu: Puppet ▸ Apply New Art to Gameplay (in place). Puts the latest drawings into the
     /// stage scene WITHOUT rebuilding it, so hand-made scene edits are kept: the close-up silhouettes
     /// (seats, footlights, fern, fly ropes) in every set, and the empty chair the accordion leaves.
     /// The scene builder runs the same thing at the end of a rebuild.
@@ -16,7 +16,7 @@ namespace Puppet.PrototypeEditor
     {
         const string Props = "Assets/_Game/Art/Props/";
 
-        [MenuItem("Puppet/Apply New Art to Efe's Stage (in place)")]
+        [MenuItem("Puppet/Apply New Art to Gameplay (in place)")]
         static void ApplyMenu()
         {
             var active = EditorSceneManager.GetActiveScene();

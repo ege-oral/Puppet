@@ -13,7 +13,7 @@ namespace Puppet.PrototypeEditor
     /// <summary>
     /// Menu: Puppet ▸ Build Main Menu. Creates Assets/_Project/Scenes/MainMenu.unity (camera,
     /// event system, the MainMenu component with its art wired up) and puts it first in
-    /// Build Settings, before Efe's Stage. Built additively, so the scene you have open stays open.
+    /// Build Settings, before Gameplay. Built additively, so the scene you have open stays open.
     /// Run it again after dropping new menu art into Assets/_Game/Art/UI/Menu (file names below).
     /// </summary>
     public static class MainMenuSceneBuilder

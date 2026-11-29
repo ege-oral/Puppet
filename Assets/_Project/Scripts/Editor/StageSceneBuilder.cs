@@ -14,14 +14,14 @@ using UnityEngine.UI;
 namespace Puppet.PrototypeEditor
 {
     /// <summary>
-    /// Menu: Puppet ▸ Build Efe's Stage. The 2.5D side-view puppet theater: one scene, each
+    /// Menu: Puppet ▸ Build Gameplay. The 2.5D side-view puppet theater: one scene, each
     /// environment is a set. Step 1: the apartment set, walking, and the Cinemachine camera.
     /// </summary>
     public static class StageSceneBuilder
     {
-        public const string ScenePath = "Assets/_Project/Scenes/Efe's Stage.unity";
+        public const string ScenePath = "Assets/_Project/Scenes/Gameplay.unity";
 
-        [MenuItem("Puppet/Build Efe's Stage")]
+        [MenuItem("Puppet/Build Gameplay")]
         public static void Build()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;

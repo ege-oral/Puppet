@@ -22,7 +22,7 @@ namespace Puppet.Menu
     {
         [Header("Game")]
         [Tooltip("Scene loaded by Start (must be in Build Settings).")]
-        public string gameScene = "Efe's Stage";
+        public string gameScene = "Gameplay";
 
         [Header("Art (all optional; empty = placeholder)")]
         [Tooltip("Full-screen backdrop, 1920x1080. Empty = black stage with a spotlight.")]

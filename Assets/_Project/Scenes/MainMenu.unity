@@ -148,7 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bc745c0296fe4a8da15c17c3a1d0253, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Puppet.Menu.MainMenu
-  gameScene: Efe's Stage
+  gameScene: Gameplay
   backdrop: {fileID: 21300000, guid: fa90709ab84784c1cb3157e2d9ae80d2, type: 3}
   titleLogo: {fileID: 21300000, guid: 4900f8655acc94735b02c8ab2464b871, type: 3}
   taglineBanner: {fileID: 21300000, guid: a4bffc6a8ac1b4c43b5351d6f15d3882, type: 3}
