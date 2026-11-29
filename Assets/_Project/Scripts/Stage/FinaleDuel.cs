@@ -54,16 +54,21 @@ namespace Puppet.Apartment
         [Header("The iron cage (drawn hand holding it)")]
         [Tooltip("The hand with the cage: intact, 1 bar bent, 2 bars bent, broken. Every answer bends one more.")]
         public Sprite[] cageStates = new Sprite[0];
-        [Tooltip("The cage on its own: at the end it drops over the hand that held it.")]
-        public Sprite cageAlone;
         public float artScale = 0.0065f;
         [Tooltip("While it waits, the cage hangs beside him (to his right), bottom this high off the floor.")]
         public float cageWaitBottom = 0.9f;
         public float cageWaitSide = 1.6f;
         [Tooltip("Straining bellows / a sour note bring it over him and down to this height (0 = on the floor).")]
         public float cageTrapBottom = 0.05f;
+        [Tooltip("At the door he thinks he's free... then the cage comes down over him and stays; he plays his way out.")]
+        public bool trapInside = true;
+        public string freeLine = "Free...?";
+        [Tooltip("Out of the broken cage he steps this far (negative = back to the left, into the light, clear of the cage that drops on the hand).")]
+        public float stepOut = -2.6f;
         const float CageBottomPx = 855f, CageCentrePx = 234f; // on the HandCage drawings
         bool CageMode => cageStates != null && cageStates.Length >= 4 && cageStates[0] != null;
+        bool Trapped => CageMode && trapInside && Current is State.Intro or State.Call or State.Answer;
+        float trapX;
         int cageState;
 
         static readonly Color[] StringColors =
@@ -121,6 +126,16 @@ namespace Puppet.Apartment
             walker.holdAtX = walker.transform.position.x;
             baseStroke = bellows.beatsPerStroke;
 
+            if (CageMode && trapInside)
+            {
+                // He made it to the door. Free...?
+                edmund.SetFace("Happy");
+                bubble.Show(edmund.transform, freeLine, upKeyHint: false);
+                yield return new WaitForSeconds(1.2f);
+                bubble.Hide();
+                trapX = walker.transform.position.x;
+            }
+
             // The real hand comes down in front of the door.
             big = new GameObject("The Hand (duel)").AddComponent<SpriteRenderer>();
             big.sortingOrder = 30;
@@ -141,11 +156,12 @@ namespace Puppet.Apartment
             handPos = HoverPoint() + Vector3.up * 9f;
             big.transform.position = handPos;
             sfx.PlayOneShot(whoosh);
-            yield return StringSnip.Animate(0.6f, u => enter = StringSnip.Ease(u));
+            // Trapped: no warning, it just slams down over him.
+            yield return StringSnip.Animate(CageMode && trapInside ? 0.35f : 0.6f, u => enter = CageMode && trapInside ? u * u : StringSnip.Ease(u));
             enter = 1f;
-            ScreenShake.Add(0.35f);
+            ScreenShake.Add(CageMode && trapInside ? 0.6f : 0.35f);
             sfx.PlayOneShot(thud);
-            edmund.SetFace("Worried");
+            edmund.SetFace(CageMode && trapInside ? "Surprised" : "Worried");
             yield return new WaitForSeconds(0.5f);
 
             // He doesn't run this time.
@@ -211,7 +227,8 @@ namespace Puppet.Apartment
             if (Current != State.Answer) return;
             // A sour note: the hand lunges at him. No death; the same answer comes back.
             Lunges++;
-            dip = -(HoverPoint().y - LowestY + (CageMode ? 0f : 0.6f));
+            // Inside the cage: the hand jerks it up and slams it down again around him.
+            dip = Trapped ? 0.55f : -(HoverPoint().y - LowestY + (CageMode ? 0f : 0.6f));
             sfx.PlayOneShot(thud);
             ScreenShake.Add(0.35f);
             edmund.SetFace("Dizzy");
@@ -232,15 +249,20 @@ namespace Puppet.Apartment
             walker.holdAtX = walker.transform.position.x;
             edmund.SetFace("Laughing");
 
+            if (CageMode && trapInside)
+            {
+                // The cage is broken: he steps out through the bent bars.
+                yield return new WaitForSeconds(0.4f);
+                walker.holdAtX = walker.transform.position.x + stepOut;
+                yield return new WaitForSeconds(0.9f);
+            }
             // It dances to his chord, four beats, on his strings.
             for (int i = 0; i < 4; i++)
             {
-                dip = i % 2 == 0 ? 0.6f : -0.4f;
+                dip = i % 2 == 0 ? 0.6f : (CageMode && trapInside ? 0f : -0.4f);
                 sfx.PlayOneShot(snap, 0.5f);
                 yield return new WaitForSeconds(Spb);
             }
-            // The empty cage turns on its owner: it drops from the flies over the hand.
-            if (CageMode && cageAlone != null && big != null) yield return CageTheHand();
             // Then the strings haul it up into the dark.
             sfx.PlayOneShot(whoosh);
             yield return StringSnip.Animate(0.9f, u => haul = u * u * 14f);
@@ -250,12 +272,20 @@ namespace Puppet.Apartment
             Destroy(big.gameObject);
             big = null;
 
+            edmund.SetFace("Happy");
+            if (CageMode && trapInside)
+            {
+                // Free: a bow to the house.
+                yield return new WaitForSeconds(0.4f);
+                edmund.PlayAction("BOW");
+                yield return new WaitForSeconds(1.4f);
+            }
             walker.holdAtX = null;
             walker.inputEnabled = true;
-            edmund.SetFace("Happy");
             Current = State.Done;
             Phase2Done?.Invoke();
         }
+
 
         /// <summary>Dev skip: every round answered.</summary>
         public void DevWin()
@@ -278,6 +308,7 @@ namespace Puppet.Apartment
         Vector3 HoverPoint()
         {
             var p = walker.transform.position;
+            if (CageMode && trapInside && Current != State.None) return new Vector3(trapX + CageAxisToCentre(), CageCentreY(0f), -0.1f);
             if (CageMode) return new Vector3(p.x + CageAxisToCentre() + cageWaitSide, CageCentreY(cageWaitBottom), -0.1f);
             return new Vector3(p.x + hoverOffset.x, hoverOffset.y, -0.1f);
         }
@@ -289,28 +320,6 @@ namespace Puppet.Apartment
         /// <summary>The cage right over him (where it slams down).</summary>
         float OverHimX => walker.transform.position.x + CageAxisToCentre();
 
-        IEnumerator CageTheHand()
-        {
-            var cage = new GameObject("Cage (on the hand)").AddComponent<SpriteRenderer>();
-            cage.sprite = cageAlone;
-            cage.sortingOrder = 31; // over the hand
-            // Big enough to swallow the fist and the broken cage it holds.
-            float bodyPx = cageAlone.rect.height * 0.78f;
-            float k = 4.4f / bodyPx;
-            cage.transform.localScale = Vector3.one * (k * cageAlone.pixelsPerUnit);
-            float h = cageAlone.rect.height * k;
-            var handBottom = big.transform.position.y - (CageBottomPx - cageStates[0].rect.height * 0.5f) * artScale;
-            float axisX = big.transform.position.x - CageAxisToCentre();
-            float landY = handBottom - 0.15f + h * 0.5f;
-            cage.transform.SetParent(big.transform, true);
-            sfx.PlayOneShot(whoosh);
-            yield return StringSnip.Animate(0.4f, u =>
-                cage.transform.position = new Vector3(axisX, Mathf.Lerp(landY + 9f, landY, u * u), -0.15f));
-            ScreenShake.Add(0.4f);
-            sfx.PlayOneShot(thud);
-            dip = -0.3f;
-            yield return new WaitForSeconds(0.5f);
-        }
 
         void LateUpdate()
         {
@@ -320,10 +329,11 @@ namespace Puppet.Apartment
             float y = hover.y;
 
             // Answering: it sinks toward him as the bellows strain.
-            if (Current == State.Answer) y = Mathf.Lerp(hover.y, LowestY, bellows.Strain);
+            if (Current == State.Answer && !Trapped) y = Mathf.Lerp(hover.y, LowestY, bellows.Strain);
             // On his strings: his thumb yanks it (bellows shut = up), and it sways on the beat.
             float tied = strings.Count / (float)StringColors.Length;
             if (bellows.Running) y += tied * puppetYank * (bellows.Position - 0.5f) * 2f;
+            if (Trapped) y = Mathf.Max(y, hover.y); // his pumping rattles the cage up, never into the floor
             double beat = bellows.clock != null && bellows.clock.IsRunning ? bellows.clock.Beat : Time.time / Spb;
             float sway = Mathf.Sin((float)beat * Mathf.PI) * tied * 12f;
 
@@ -331,7 +341,7 @@ namespace Puppet.Apartment
             jab = Mathf.MoveTowards(jab, 0f, dt * 5f);
             var target = new Vector3(hover.x, y + dip - jab * 0.35f + haul, hover.z);
             // The cage swings across from his side as it comes down on him.
-            if (CageMode && Current != State.Won && Current != State.Done)
+            if (CageMode && !trapInside && Current != State.Won && Current != State.Done)
             {
                 float drop = Mathf.Max(0.01f, hover.y - LowestY);
                 float reach = Mathf.Clamp01(Mathf.Max(Current == State.Answer ? bellows.Strain : 0f, -dip / drop));

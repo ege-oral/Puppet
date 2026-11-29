@@ -45,8 +45,12 @@ namespace Puppet.Apartment
         public Sprite grabClosedSprite;
         [Tooltip("Phase 1: the hand holding the iron cage it slams down over him (instead of the shadow fists).")]
         public Sprite cageHandSprite;
-        [Tooltip("World units per drawing pixel for these hand drawings (they share one scale).")]
+        [Tooltip("World units per drawing pixel for the cage hand.")]
         public float artScale = 0.0065f;
+        [Tooltip("World units per drawing pixel for the grabbing hand (a little smaller than the cage hand).")]
+        public float grabArtScale = 0.0054f;
+        [Tooltip("How long the cage takes to slam down once it starts falling.")]
+        public float slamSeconds = 0.35f;
         [Tooltip("Caught under the cage: he's stuck this long before it lifts and he stumbles back.")]
         public float trapHold = 0.9f;
         // Measured on the drawings (pixels, top-left origin).
@@ -176,14 +180,14 @@ namespace Puppet.Apartment
         {
             if (!Drawn) return new Vector3(x, feetY + 2.1f, -0.1f);
             var r = grabClosedSprite.rect;
-            float dx = (GripGapPx.x - r.width * 0.5f) * artScale, dy = (r.height * 0.5f - GripGapPx.y) * artScale;
+            float dx = (GripGapPx.x - r.width * 0.5f) * grabArtScale, dy = (r.height * 0.5f - GripGapPx.y) * grabArtScale;
             return new Vector3(x - dx, feetY + TorsoAboveFeet - dy, -0.1f);
         }
 
         void SetHandSprite(SpriteRenderer sr, Sprite sp)
         {
             sr.sprite = sp;
-            sr.transform.localScale = Vector3.one * (artScale * sp.pixelsPerUnit);
+            sr.transform.localScale = Vector3.one * (grabArtScale * sp.pixelsPerUnit);
         }
 
         SpriteRenderer BigHand()
@@ -252,7 +256,8 @@ namespace Puppet.Apartment
                 float r = Random.value;
                 if (r < 0.55f) Fist(x + Random.Range(1.2f, 3.6f));        // ahead: stop or step back
                 else if (r < 0.8f) Fist(x + Random.Range(-0.3f, 0.3f));   // on him: move!
-                else { Fist(x + 1.6f); Fist(x + 3.8f); }                  // a pair: find the gap
+                else if (progress > 0.5f) { Fist(x + 1.6f); Fist(x + 3.8f); } // a pair (second half only): find the gap
+                else Fist(x + Random.Range(1.5f, 3.2f));
             }
         }
 
@@ -277,7 +282,7 @@ namespace Puppet.Apartment
             float landY = cage ? (CageBottomPx - fist.sprite.rect.height * 0.5f) * artScale : 0.9f;
             float axisX = cage ? x + (fist.sprite.rect.width * 0.5f - CageCentrePx) * artScale : x;
             float hoverLow = cage ? landY + 3.2f : 4.3f;
-            float fall = 0.2f;
+            float fall = cage ? Mathf.Min(slamSeconds, telegraph * 0.5f) : 0.2f;
             for (float t = 0f; t < telegraph; t += Time.deltaTime)
             {
                 float k = t / telegraph;

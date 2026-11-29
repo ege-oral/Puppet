@@ -52,13 +52,17 @@ namespace Puppet.PrototypeEditor
                 boss.grabOpenSprite = C("HandGrab_Open");
                 boss.grabClosedSprite = C("HandGrab_Closed");
                 boss.cageHandSprite = C("HandCage_0");
+                // Gentler run: fewer, slower cages with a longer warning.
+                boss.fistEveryStart = 2.4f;
+                boss.fistEveryEnd = 1.5f;
+                boss.telegraph = 1.25f;
                 EditorUtility.SetDirty(boss);
             }
             foreach (var duel in Object.FindObjectsByType<FinaleDuel>(FindObjectsInactive.Include))
             {
                 duel.cageStates = new[] { C("HandCage_0"), C("HandCage_1"), C("HandCage_2"), C("HandCage_3") };
-                duel.cageAlone = C("Cage");
                 duel.cageWaitSide = 1.6f; // beside him, fully in frame
+                duel.stepOut = -2.6f; // out of the cage to the left, into the light
                 EditorUtility.SetDirty(duel);
             }
 
