@@ -265,6 +265,12 @@ namespace Puppet.Prototype
         [System.NonSerialized] public float squeeze;
         Vector3 baseHandScale;
 
+        /// <summary>Extra world offset of the hand from the bar (the hand visibly hauls on the strings, ahead of Edmund).</summary>
+        [System.NonSerialized] public Vector3 pullOffset;
+
+        /// <summary>Where the hand is drawn right now (for effects).</summary>
+        public Vector3 GripPosition => hand != null ? hand.transform.position : transform.position;
+
         /// <summary>A sharp upward tug (the hand yanks the strings).</summary>
         public void Jerk() => jerk = 1f;
 
@@ -329,7 +335,7 @@ namespace Puppet.Prototype
             float vxBar = (bar.position.x - lastX) / dt;
             float leadTarget = Mathf.Clamp(vxBar / Mathf.Max(0.1f, walkSpeed), -1f, 1f);
             lead = Mathf.SmoothDamp(lead, leadTarget, ref leadVel, leadTime);
-            t.position = Vector3.SmoothDamp(t.position, GripPoint() + tremble + Vector3.up * kick + Vector3.right * (lead * walkLead), ref vel, follow);
+            t.position = Vector3.SmoothDamp(t.position, GripPoint() + pullOffset + tremble + Vector3.up * kick + Vector3.right * (lead * walkLead), ref vel, follow);
             hand.color = Color.Lerp(Color.white, angrySkin, Mathf.Clamp01(anger + squeeze * 0.5f));
             UpdateGrip();
             UpdateFingers();

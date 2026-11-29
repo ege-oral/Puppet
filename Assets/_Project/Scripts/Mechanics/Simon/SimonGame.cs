@@ -82,6 +82,24 @@ namespace Puppet.Prototype
             StartCoroutine(ShowRound());
         }
 
+        /// <summary>Dev cheat: every round done.</summary>
+        public bool DevWin()
+        {
+            if (!Running) return false;
+            End();
+            Done?.Invoke();
+            return true;
+        }
+
+        /// <summary>Dev cheat: the same rounds again, with a fresh sequence.</summary>
+        public bool DevRestart()
+        {
+            if (!Running) return false;
+            End();
+            Begin(rounds);
+            return true;
+        }
+
         public void End()
         {
             Running = false;

@@ -634,6 +634,30 @@ namespace Puppet.Prototype
             return true;
         }
 
+        /// <summary>Dev cheat: the running task counts as done, as if every letter was held (same
+        /// success path, so whoever started it reacts normally). False if no task is running.</summary>
+        public bool DevSolve()
+        {
+            if (task == null) return false;
+            foreach (var b in balloons)
+                if (b.kind == BalloonKind.Normal && b.state is BalloonState.Hidden or BalloonState.Inflating or BalloonState.Swapping)
+                    b.state = BalloonState.Held;
+            SequenceCompleted?.Invoke();
+            GameEvents.Raise(Judgement.Perfect);
+            AfterSuccess(Beat);
+            return true;
+        }
+
+        /// <summary>Dev cheat: start the running task over from its first letter. False if none is running.</summary>
+        public bool DevRestart()
+        {
+            if (task == null) return false;
+            var t = task;
+            CancelTask();
+            RunTask(t);
+            return true;
+        }
+
         void ReleaseHeld()
         {
             bool any = false;

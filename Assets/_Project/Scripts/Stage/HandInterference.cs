@@ -1,4 +1,5 @@
 using System.Collections;
+using DG.Tweening;
 using Puppet.Prototype;
 using UnityEngine;
 using UnityEngine.UI;
@@ -44,6 +45,18 @@ namespace Puppet.Apartment
         [Tooltip("How far back toward the task it drags him.")]
         public float pull = 1.8f;
         public float cooldown = 7f;
+        [Tooltip("Seconds the hand clenches and rears back before it yanks (the tell).")]
+        public float yankWindup = 0.2f;
+        [Tooltip("Seconds of being hauled through the air.")]
+        public float yankDuration = 0.6f;
+        [Tooltip("How high he's hauled off the floor (world units).")]
+        public float yankHeight = 0.7f;
+        [Tooltip("Flare at the hand, dust at his feet, speed lines while he's dragged.")]
+        public bool yankFX = true;
+        public Color flareColor = new(0.85f, 0.18f, 0.12f, 0.95f);
+        public Color ringColor = new(0.16f, 0.11f, 0.09f, 0.8f);
+        public Color dustColor = new(0.62f, 0.55f, 0.47f, 0.7f);
+        public Color streakColor = new(0.16f, 0.11f, 0.09f, 0.55f);
 
         [Header("Shadow (during tasks)")]
         public bool shadow = true;
@@ -295,29 +308,84 @@ namespace Puppet.Apartment
             away = 0f;
             lastYank = Time.time;
             walker.inputEnabled = false;
-            hand?.Jerk();
-            sfx.PlayOneShot(whip);
-            ScreenShake.Add(0.35f);
-            edmund.SetFace("Dizzy");
+            walker.holdAtX = null;
 
-            // Up by the strings, a few steps back toward the task, and dropped.
-            float x0 = walker.transform.position.x;
-            float y0 = walker.transform.position.y;
-            walker.holdAtX = Mathf.Clamp(x0 + dir * pull, walker.set.WalkMinX, walker.set.WalkMaxX);
-            const float up = 0.55f;
-            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.45f)
+            var tr = walker.transform;
+            float x0 = tr.position.x, y0 = tr.position.y;
+            float x1 = Mathf.Clamp(x0 + dir * pull, walker.set.WalkMinX, walker.set.WalkMaxX);
+            float scale = Mathf.Abs(edmund.transform.lossyScale.y);
+            float x = x0, lift = 0f, tilt = 0f, squeeze = 0f;
+            Vector3 offset = Vector3.zero;
+            bool dragging = false;
+            edmund.SetFace("Surprised");
+
+            // The whole move is one DOTween sequence; the loop below applies its values after the
+            // walker's Update each frame, so nothing fights it.
+            var seq = DOTween.Sequence().SetLink(gameObject);
+
+            // 1. Wind-up: the hand clenches on the bar (fist drawing) and rears back away from the task.
+            seq.Append(DOTween.To(() => squeeze, v => squeeze = v, 1f, yankWindup).SetEase(Ease.OutQuad));
+            seq.Join(DOTween.To(() => offset, v => offset = v, new Vector3(-dir * 0.3f, -0.15f, 0f), yankWindup).SetEase(Ease.OutQuad));
+            seq.Join(DOTween.To(() => tilt, v => tilt = v, dir * 6f, yankWindup).SetEase(Ease.OutQuad)); // he leans back against it
+
+            // 2. The yank: the hand whips up and over toward the task, AHEAD of him; he follows a beat
+            //    late, dangling from taut strings, his feet trailing.
+            seq.AppendCallback(() =>
             {
-                var p = walker.transform.position;
-                p.y = y0 + Mathf.Sin(t * Mathf.PI) * up * (1f - t * 0.3f);
-                walker.transform.position = p;
+                hand?.Jerk();
+                sfx.PlayOneShot(whip);
+                ScreenShake.Add(0.4f);
+                if (yankFX && hand != null) HandFX.Flare(hand.GripPosition, dir, flareColor, ringColor);
+                if (yankFX) HandFX.Dust(tr.position, dir, 12, dustColor);
+                edmund.SetFace("Dizzy");
+                dragging = true;
+            });
+            float pullT = yankDuration;
+            seq.Append(DOTween.To(() => offset, v => offset = v, new Vector3(dir * 0.9f, 0.85f, 0f), pullT * 0.45f).SetEase(Ease.OutBack, 2.2f));
+            seq.Join(DOTween.To(() => lift, v => lift = v, yankHeight, pullT * 0.5f).SetEase(Ease.OutCubic).SetDelay(0.05f));
+            seq.Join(DOTween.To(() => x, v => x = v, x1, pullT).SetEase(Ease.InOutCubic).SetDelay(0.08f));
+            seq.Join(DOTween.To(() => tilt, v => tilt = v, -dir * 22f, pullT * 0.45f).SetEase(Ease.OutQuad)); // swung toward the hand
+            // The hand eases back over him as he catches up; he swings past and back.
+            seq.Insert(seq.Duration() - pullT * 0.5f, DOTween.To(() => offset, v => offset = v, new Vector3(dir * 0.25f, 0.6f, 0f), pullT * 0.5f).SetEase(Ease.InOutSine));
+            seq.Insert(seq.Duration() - pullT * 0.5f, DOTween.To(() => tilt, v => tilt = v, dir * 8f, pullT * 0.5f).SetEase(Ease.InOutSine));
+
+            // 3. Dropped.
+            seq.AppendCallback(() => dragging = false);
+            seq.Append(DOTween.To(() => lift, v => lift = v, 0f, 0.17f).SetEase(Ease.InQuad));
+            seq.Join(DOTween.To(() => offset, v => offset = v, new Vector3(0f, 0.25f, 0f), 0.17f).SetEase(Ease.OutQuad));
+            seq.Join(DOTween.To(() => tilt, v => tilt = v, 0f, 0.17f));
+            seq.AppendCallback(() =>
+            {
+                sfx.PlayOneShot(thump, 0.8f);
+                ScreenShake.Add(0.2f);
+                if (yankFX) HandFX.Dust(tr.position, -dir, 10, dustColor);
+            });
+            // 4. The hand lets go of its grip and settles, springy.
+            seq.Append(DOTween.To(() => squeeze, v => squeeze = v, 0f, 0.3f).SetEase(Ease.OutQuad));
+            seq.Join(DOTween.To(() => offset, v => offset = v, Vector3.zero, 0.45f).SetEase(Ease.OutElastic, 1f, 0.35f));
+
+            float streakT = 0f;
+            while (seq.IsActive() && !seq.IsComplete())
+            {
+                walker.Teleport(x);
+                SetY(y0 + lift);
+                tr.rotation = Quaternion.Euler(0f, 0f, tilt);
+                if (hand != null) { hand.squeeze = squeeze; hand.pullOffset = offset; }
+
+                // Speed lines streaming off him while he's hauled along.
+                if (dragging && yankFX && (streakT -= Time.deltaTime) <= 0f)
+                {
+                    streakT = 0.025f;
+                    var at = tr.position + new Vector3(-dir * Random.Range(0.1f, 0.4f), Random.Range(0.15f, 2.1f) * scale, -0.2f);
+                    HandFX.Streak(at, new Vector3(-dir * Random.Range(3f, 5f), Random.Range(-0.3f, 0.3f), 0f), streakColor);
+                }
                 yield return null;
             }
-            var q = walker.transform.position;
-            q.y = y0;
-            walker.transform.position = q;
-            ScreenShake.Add(0.15f); // lands
-            yield return new WaitForSeconds(0.1f);
-            walker.holdAtX = null;
+
+            walker.Teleport(x1);
+            SetY(y0);
+            if (hand != null) { hand.squeeze = 0f; hand.pullOffset = Vector3.zero; }
+            yield return new WaitForSeconds(0.05f);
             walker.inputEnabled = true;
             yanking = false;
         }

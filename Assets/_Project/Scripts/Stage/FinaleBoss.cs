@@ -128,6 +128,16 @@ namespace Puppet.Apartment
             walker.Teleport(finale.EndDoor.position.x - 0.9f);
         }
 
+        /// <summary>Dev cheat: back to the start of the run (the fists start over).</summary>
+        public bool DevRestartRun()
+        {
+            if (Current != Phase.Run) return false;
+            walker.Teleport(finale.LandingX);
+            Hits = 0;
+            spawnT = 1.0f;
+            return true;
+        }
+
         /// <summary>Scale that makes <paramref name="sp"/> this many world units wide.</summary>
         static float FitWidth(Sprite sp, float width) =>
             sp == null ? 1f : width / (sp.rect.width / sp.pixelsPerUnit);

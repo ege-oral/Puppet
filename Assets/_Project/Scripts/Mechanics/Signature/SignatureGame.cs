@@ -82,6 +82,23 @@ namespace Puppet.Prototype
             ResetStroke();
         }
 
+        /// <summary>Dev cheat: the paper counts as signed.</summary>
+        public bool DevWin()
+        {
+            if (!Running) return false;
+            End();
+            Signed?.Invoke();
+            return true;
+        }
+
+        /// <summary>Dev cheat: a clean paper, the same route.</summary>
+        public bool DevRestart()
+        {
+            if (!Running) return false;
+            Begin(path, showGuide, hintAfterBlots);
+            return true;
+        }
+
         public void End()
         {
             Running = false;

@@ -356,7 +356,15 @@ namespace Puppet.Prototype
         // Own edge tracking (robust to several input updates per frame), read once per frame in Update.
         bool Click => clickNow;
         bool Skip => skipNow;
-        bool clickNow, skipNow, clickWas, skipWas;
+        bool clickNow, skipNow, clickWas, skipWas, devSkip;
+
+        /// <summary>Dev cheat: same as its own Tab skip (the file opens, then Won).</summary>
+        public bool DevWin()
+        {
+            if (!Running) return false;
+            devSkip = true;
+            return true;
+        }
 
         void Update()
         {
@@ -365,7 +373,8 @@ namespace Puppet.Prototype
             bool c = Mouse.current != null && Mouse.current.leftButton.isPressed;
             bool k = Keyboard.current != null && Keyboard.current.tabKey.isPressed;
             clickNow = c && !clickWas;
-            skipNow = k && !skipWas;
+            skipNow = (k && !skipWas) || devSkip;
+            devSkip = false;
             clickWas = c;
             skipWas = k;
         }
