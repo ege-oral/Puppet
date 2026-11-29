@@ -110,6 +110,14 @@ namespace Puppet.Apartment
         /// <summary>Something else (the street performance) is using the keyboard: keep it up.</summary>
         [System.NonSerialized] public bool externalTask;
 
+        /// <summary>The accordion is out in his hands (while he plays it); otherwise it's put away and
+        /// shown as an icon at the top right of the screen.</summary>
+        [System.NonSerialized] public bool accordionOut;
+        [Header("Carried accordion icon (top right, under the coins)")]
+        public Vector2 accordionIconSize = new(130f, 90f);
+        UnityEngine.UI.Image accordionIcon;
+        float accordionIconPop;
+
         void Start()
         {
             game.externalControl = true;
@@ -298,11 +306,18 @@ namespace Puppet.Apartment
 
             if (heldAccordion != null)
             {
-                // He carries it in front of his chest.
+                // Put away while he walks (it's in the top-right icon); in front of his chest while he plays.
                 var target = edmund.transform.position + new Vector3(0f, 1.25f * edmund.transform.lossyScale.y, -0.35f);
+                if (heldAccordion.gameObject.activeSelf != accordionOut)
+                {
+                    heldAccordion.gameObject.SetActive(accordionOut);
+                    heldAccordion.position = target; // comes out right at his chest
+                    heldAccordion.rotation = Quaternion.identity;
+                }
                 heldAccordion.position = Vector3.Lerp(heldAccordion.position, target, 1f - Mathf.Exp(-10f * dt));
                 heldAccordion.rotation = Quaternion.Slerp(heldAccordion.rotation, Quaternion.identity, 1f - Mathf.Exp(-10f * dt));
             }
+            UpdateAccordionIcon(dt);
         }
 
         // The hand's Guide: something ready or burning comes first, then the next untouched task
@@ -492,8 +507,46 @@ namespace Puppet.Apartment
 
         void PutAccordionDown()
         {
-            if (heldAccordion != null) heldAccordion.GetComponent<HeldAccordion>()?.PutDown();
+            if (heldAccordion != null)
+            {
+                heldAccordion.gameObject.SetActive(true); // back on its chair
+                heldAccordion.GetComponent<HeldAccordion>()?.PutDown();
+            }
             heldAccordion = null;
+        }
+
+        // The carried accordion as a HUD icon at the top right (under the coin counter when that shows).
+        void UpdateAccordionIcon(float dt)
+        {
+            bool show = heldAccordion != null && !accordionOut;
+            if (accordionIcon == null)
+            {
+                if (!show) return;
+                var canvasRoot = keyboardRect != null ? (RectTransform)keyboardRect.parent : null;
+                var body = heldAccordion.Find("Body")?.GetComponent<SpriteRenderer>();
+                if (canvasRoot == null || body == null || body.sprite == null) return;
+                accordionIcon = new GameObject("Accordion Icon", typeof(RectTransform)).AddComponent<UnityEngine.UI.Image>();
+                var rt = accordionIcon.rectTransform;
+                rt.SetParent(canvasRoot, false);
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+                rt.sizeDelta = accordionIconSize;
+                accordionIcon.sprite = body.sprite;
+                accordionIcon.preserveAspect = true;
+                accordionIcon.raycastTarget = false;
+                var o = accordionIcon.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+                o.effectColor = new Color(0f, 0f, 0f, 0.5f);
+                o.effectDistance = new Vector2(3f, -3f);
+                accordionIcon.gameObject.SetActive(false);
+            }
+            if (show && !accordionIcon.gameObject.activeSelf) accordionIconPop = 1f; // pops in when it's put away
+            accordionIcon.gameObject.SetActive(show);
+            if (!show) return;
+            var coins = accordionIcon.rectTransform.parent.Find("Coins");
+            bool coinsShown = coins != null && coins.gameObject.activeSelf;
+            accordionIconPop = Mathf.MoveTowards(accordionIconPop, 0f, dt * 3f);
+            var r = accordionIcon.rectTransform;
+            r.anchoredPosition = new Vector2(-40f, coinsShown ? -110f : -36f);
+            r.localScale = Vector3.one * (1f + 0.35f * accordionIconPop * accordionIconPop);
         }
 
         void ApplyKeyboard()

@@ -152,6 +152,8 @@ namespace Puppet.Apartment
             if (music != null)
                 music.externalGain = Playing ? Mathf.Lerp(0.3f, 1f, bellows.Accuracy) * Mathf.Lerp(chokedGain, 1f, bellows.Airflow) : 1f;
 
+            // The accordion only comes out of his pack (the top-right icon) while he plays it.
+            if (routine != null) routine.accordionOut = Playing;
             // His accordion squeezes with the bellows.
             var acc = routine != null ? routine.HeldAccordion : null;
             if (acc != null)

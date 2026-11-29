@@ -63,6 +63,8 @@ namespace Puppet.Apartment
             int i = 0;
             foreach (Transform c in s)
                 if (c.name == "Blade") c.localRotation = Quaternion.Euler(0f, 0f, i++ == 0 ? angle : -angle);
+                else if (c.name == "Art") // a drawn pair (one sprite): it snaps with the blades instead
+                    c.localRotation = Quaternion.Euler(0f, 0f, StreetSet.ScissorsArtAngle + (angle - 14f) * 0.6f);
         }
 
         // The cut end of the string drops away and fades.

@@ -81,6 +81,9 @@ namespace Puppet.PrototypeEditor
             street.boothSprite = LoadSprite(PropsDir + "Prop_ContestBooth.png");
             street.posterSprite = LoadSprite(PropsDir + "Prop_ContestPoster.png");
             street.hatSprite = LoadSprite(PropsDir + "Prop_HatCoins.png");
+            street.scissorsSprite = LoadSprite(PropsDir + "Prop_Scissors.png");
+            street.priceTagSprite = LoadSprite(PropsDir + "Prop_Nameplate.png");
+            street.mortimerSprite = LoadSprite("Assets/_Game/Art/Characters/Mortimer.png"); // null until it's drawn
             street.transform.position = new Vector3(120f, 0f, 0f);
             street.minX = -14f;
             street.maxX = 14f;

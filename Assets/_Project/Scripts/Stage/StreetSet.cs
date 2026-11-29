@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -38,6 +39,15 @@ namespace Puppet.Apartment
         [field: SerializeField, HideInInspector] public Transform Judge { get; private set; }
         [Tooltip("The judge's drawing (Assets/_Game/Art/Characters/Judge.png); a box puppet when empty.")]
         public Sprite judgeSprite;
+        [Header("Old Mortimer's shop (drawn art; the box placeholders when empty)")]
+        [Tooltip("One drawn pair (Art/Props/Prop_Scissors.png): turned grey and tinted bronze / silver / gold for the window.")]
+        public Sprite scissorsSprite;
+        [Tooltip("Price tag under each pair (Art/Props/Prop_Nameplate.png): a coin + the price go on its plate.")]
+        public Sprite priceTagSprite;
+        [Tooltip("Old Mortimer standing in his doorway, full figure, feet at the bottom (same canvas as the coworkers).")]
+        public Sprite mortimerSprite;
+        /// <summary>Degrees the drawn scissors are turned so the blades point up (the drawing lies diagonally).</summary>
+        public const float ScissorsArtAngle = -121f;
         [Header("Painted street (Deniz's style): two backdrops side by side + drawn props; boxes when empty")]
         public Sprite streetSprite;
         public Sprite streetRightSprite, boothSprite, posterSprite, hatSprite;
@@ -58,6 +68,117 @@ namespace Puppet.Apartment
             ambient = new Color(0.38f, 0.36f, 0.48f);
             sunColor = new Color(1f, 0.72f, 0.5f);       // low sunset light
             sunIntensity = 0.7f;
+        }
+
+        protected override void Awake()
+        {
+            base.Awake();
+            DressShop();
+        }
+
+        // ---------- Old Mortimer's shop: drawn art over the box placeholders ----------
+
+        /// <summary>
+        /// Swaps the shop's box placeholders for the drawings that are assigned (scissors, price tags,
+        /// Mortimer). Runs at load on top of whatever is baked into the scene, so the set never has to
+        /// be rebuilt; the boxes stay (hidden) so nothing that refers to them breaks.
+        /// </summary>
+        void DressShop()
+        {
+            if (scissorsSprite != null && WindowScissors != null)
+            {
+                var grey = Greyscale(scissorsSprite);
+                var metals = new[] { Bronze, Silver, Gold };
+                for (int i = 0; i < WindowScissors.Length && i < metals.Length; i++)
+                    if (WindowScissors[i] != null) DrawScissors(WindowScissors[i], grey, metals[i]);
+            }
+
+            if (priceTagSprite != null)
+            {
+                var tags = new List<Transform>();
+                foreach (Transform c in transform) if (c.name == "Tag" && Hide(c)) tags.Add(c);
+                foreach (var tag in tags)
+                {
+                    var p = tag.localPosition;
+                    var plate = InkArt.Add("TagArt", transform, priceTagSprite, p, -27);
+                    plate.transform.localScale = Vector3.one * (1.0f / plate.sprite.bounds.size.x); // ~1 unit wide
+                    // The tag's coin: an inked gold coin on the plate (the cylinder hides).
+                    foreach (Transform c in transform)
+                        if (c.name == "Coin" && Mathf.Abs(c.localPosition.y - p.y) < 0.1f && Mathf.Abs(c.localPosition.x - p.x) < 0.6f && Hide(c))
+                            InkArt.Add("CoinArt", transform, InkArt.Blob(0.2f, 0.2f, Gold), c.localPosition + new Vector3(0f, 0f, -0.01f), -26);
+                }
+            }
+
+            if (mortimerSprite != null && Mortimer != null && Mortimer.Find("Puppet") == null)
+            {
+                foreach (Transform c in Mortimer) Hide(c); // the box puppet and its two strings
+                const float ppu = 545f; // like the judge and the coworkers: a 1536 px canvas -> 2.8 units
+                float h = mortimerSprite.rect.height / ppu, w = mortimerSprite.rect.width / ppu;
+                InkArt.Add("Puppet", Mortimer, mortimerSprite, new Vector3(0f, h * 0.5f, 0f), -15)
+                    .transform.localScale = Vector3.one * (mortimerSprite.pixelsPerUnit / ppu);
+                // His five drawn strings, carried on up into the dark from the top of the drawing.
+                foreach (float px in MortimerStrings)
+                    Prims.Box(Mortimer, "String", new Vector3((px / mortimerSprite.rect.width - 0.5f) * w, h + 2.5f, 0.02f),
+                        new Vector3(0.012f, 5f, 0.012f), new Color(0.4f, 0.24f, 0.18f));
+            }
+        }
+
+        // One drawn pair over a box pair: the box blades/rings hide (the snip still swings the "Blade"
+        // children, and the drawing snaps open and shut with them via StringSnip).
+        static void DrawScissors(Transform s, Sprite grey, Color metal)
+        {
+            if (s.Find("Art") != null) return;
+            foreach (Transform c in s) Hide(c);
+            var art = InkArt.Add("Art", s, grey, new Vector3(0f, 0.02f, -0.02f), -26, metal);
+            art.transform.localRotation = Quaternion.Euler(0f, 0f, ScissorsArtAngle);
+            art.transform.localScale = Vector3.one * (0.85f / grey.bounds.size.x); // blade tip to ring ~0.85 (x0.8 pair scale)
+        }
+
+        static bool Hide(Transform t)
+        {
+            bool any = false;
+            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is SpriteRenderer) continue;
+                any |= r.enabled;
+                r.enabled = false;
+            }
+            return any;
+        }
+
+        // String columns at the top edge of Mortimer.png (px, 1024 wide).
+        static readonly float[] MortimerStrings = { 191.5f, 335.5f, 514f, 695f, 834f };
+
+        static readonly Dictionary<Sprite, Sprite> greys = new();
+
+        /// <summary>A grey copy of a drawing (keeps the ink, loses the red handles) so a tint can make it any metal.</summary>
+        static Sprite Greyscale(Sprite sp)
+        {
+            if (greys.TryGetValue(sp, out var g) && g != null) return g;
+            var src = sp.texture;
+            var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(src, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false) { name = sp.name + " (grey)", wrapMode = TextureWrapMode.Clamp };
+            tex.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            var px = tex.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+            {
+                var c = px[i];
+                float l = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) / 255f;
+                byte v = (byte)(Mathf.Clamp01(Mathf.Pow(l, 0.75f) * 1.15f) * 255f); // lifted, so the tint reads as shiny metal
+                px[i] = new Color32(v, v, v, c.a);
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            var r = sp.rect;
+            g = Sprite.Create(tex, r, new Vector2(sp.pivot.x / r.width, sp.pivot.y / r.height), sp.pixelsPerUnit);
+            g.name = tex.name;
+            greys[sp] = g;
+            return g;
         }
 
         protected override void Build()

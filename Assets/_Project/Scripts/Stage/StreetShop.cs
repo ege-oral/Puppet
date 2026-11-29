@@ -23,6 +23,8 @@ namespace Puppet.Apartment
         [Header("Shop")]
         public int bronzePrice = 12;
         public float triggerRange = 1.1f;
+        [Tooltip("The warm glow in the shop doorway (behind Mortimer) when there's something to buy.")]
+        public bool glowDoor = false;
         public string buyLine = "Bronze scissors, please.";
         public string poorLine = "Bronze scissors: {0} coins. I have {1}.";
         [Tooltip("After the busking show, while the bronze pair is still in the window: a nudge toward the shop.")]
@@ -82,13 +84,14 @@ namespace Puppet.Apartment
                 shownByMe = false;
             }
 
-            // The door glows when there's something to buy.
+            // The door glows when there's something to buy (off by default: it lit up behind Mortimer).
             if (doorGlow != null)
             {
-                float a = Buying ? 0.9f : (here || remark) && canBuy ? 0.55f : 0f; // the remark points at the shop too
+                float a = !glowDoor ? 0f : Buying ? 0.9f : (here || remark) && canBuy ? 0.55f : 0f; // the remark points at the shop too
                 var c = doorGlow.color;
-                c.a = Mathf.MoveTowards(c.a, a, Time.deltaTime * 2f);
+                c.a = glowDoor ? Mathf.MoveTowards(c.a, a, Time.deltaTime * 2f) : 0f;
                 doorGlow.color = c;
+                doorGlow.enabled = glowDoor;
             }
 
             var kb = Keyboard.current;

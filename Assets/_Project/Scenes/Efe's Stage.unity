@@ -4769,6 +4769,7 @@ MonoBehaviour:
   closedDoorLine: 'Still need:'
   nightDoorLine: Time for bed.
   sleepFade: 1.2
+  accordionIconSize: {x: 130, y: 90}
 --- !u!4 &220728773
 Transform:
   m_ObjectHideFlags: 0
@@ -9722,6 +9723,9 @@ MonoBehaviour:
   <Mortimer>k__BackingField: {fileID: 1355331738}
   <Judge>k__BackingField: {fileID: 488987817}
   judgeSprite: {fileID: 0}
+  scissorsSprite: {fileID: 21300000, guid: e810eaa8b4194b7c9ee393c09cf1123b, type: 3}
+  priceTagSprite: {fileID: 21300000, guid: 0ddab2b9d7af9a7449b9d0ce7e88a48c, type: 3}
+  mortimerSprite: {fileID: 21300000, guid: 5972fcc8645844f5fa10ced534c81408, type: 3}
   streetSprite: {fileID: 0}
   streetRightSprite: {fileID: 0}
   boothSprite: {fileID: 0}
@@ -44847,7 +44851,7 @@ Sprite:
       height: 123.84776
     textureRectOffset: {x: 2.0761204, y: 2.0761204}
     atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
+    settingsRaw: 3136
     uvTransform: {x: 100, y: 64, z: 100, w: 64}
     downscaleMultiplier: 1
   m_AtlasRD:
