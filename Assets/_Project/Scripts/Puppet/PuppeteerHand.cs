@@ -301,6 +301,28 @@ namespace Puppet.Prototype
             return hand.transform.TransformPoint(l);
         }
 
+        /// <summary>
+        /// Give another renderer showing the drawn hand (e.g. the finale's big hand) the same sleeve,
+        /// tiled up out of frame from its cuff, so it never ends at a floating cuff.
+        /// </summary>
+        public SpriteRenderer AddSleeveTo(SpriteRenderer target, int sortingOrder)
+        {
+            if (sleeveArt == null || handArt == null || target == null) return null;
+            float nativeW = handArt.rect.width / handArt.pixelsPerUnit, nativeH = handArt.rect.height / handArt.pixelsPerUnit;
+            var sl = new GameObject("Sleeve").AddComponent<SpriteRenderer>();
+            sl.transform.SetParent(target.transform, false);
+            sl.sprite = sleeveArt;
+            sl.drawMode = SpriteDrawMode.Tiled;
+            sl.tileMode = SpriteTileMode.Continuous;
+            sl.sortingOrder = sortingOrder;
+            float natW = sleeveArt.rect.width / sleeveArt.pixelsPerUnit;
+            float width = (SleeveX1 - SleeveX0) * nativeW, s = width / natW, len = nativeH * 14f; // well past the top of the screen
+            sl.transform.localScale = Vector3.one * s;
+            sl.size = new Vector2(natW, len / s);
+            sl.transform.localPosition = new Vector3(((SleeveX0 + SleeveX1) * 0.5f - 0.5f) * nativeW, nativeH * 0.5f - 0.02f + len * 0.5f, 0f);
+            return sl;
+        }
+
         /// <summary>How dark the hand's shadow is right now (0..1).</summary>
         public float ShadowAlpha => shadow != null ? shadow.color.a : 0f;
 

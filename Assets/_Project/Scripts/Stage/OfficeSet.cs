@@ -68,6 +68,9 @@ namespace Puppet.Apartment
         [Header("Grimsby's desk (Vintage Desk Writing Essentials, cut by Tools/cut_props.py)")]
         public Sprite letterStackArt, inkwellArt, nameplateArt;
 
+        [Tooltip("The scissors drawing (Art/Props/Prop_Scissors_Grey.png): Grimsby's pair in the safe, tinted silver.")]
+        public Sprite scissorsSprite;
+
         Sprite P(string n) => paintedSprites.Find(x => x != null && x.name == n);
         Sprite M(string n) => managerSprites.Find(x => x != null && x.name == n);
         bool IsPainted => painted && P("Wall") != null && paintedFloor != null;
@@ -75,6 +78,9 @@ namespace Puppet.Apartment
         protected override void Awake()
         {
             base.Awake();
+            // The silver pair in the safe: the drawn scissors over the box placeholder.
+            if (scissorsSprite != null && SilverScissors != null)
+                StreetSet.DrawScissors(SilverScissors, StreetSet.Greyscale(scissorsSprite), StreetSet.Silver);
             // Coworkers come alive at Play (painted-rope strings, heads that watch Edmund from Day 2).
             foreach (Transform c in transform)
                 if (c.name.StartsWith("Coworker ") && c.GetComponent<CoworkerPuppet>() == null)

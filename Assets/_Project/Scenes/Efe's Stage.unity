@@ -4103,6 +4103,7 @@ MonoBehaviour:
   letterStackArt: {fileID: 21300000, guid: f4352b1f7a763c146b9514644bbe8e3f, type: 3}
   inkwellArt: {fileID: 21300000, guid: 39f5764d3ef068b4f86f8a802309011d, type: 3}
   nameplateArt: {fileID: 21300000, guid: 0ddab2b9d7af9a7449b9d0ce7e88a48c, type: 3}
+  scissorsSprite: {fileID: 21300000, guid: db560ce1e312f4028995a20664b5954c, type: 3}
 --- !u!4 &180657838
 Transform:
   m_ObjectHideFlags: 0
@@ -51491,6 +51492,7 @@ MonoBehaviour:
   hoverOffset: {x: 1.5, y: 2.6}
   grabY: 2
   puppetYank: 0.45
+  cageAlone: {fileID: 21300000, guid: ea2b63e3bbbf41999c22ee416ffd573d, type: 3}
   cageStates:
   - {fileID: 21300000, guid: e18ea8a96f83451d965c2a1cef3ac602, type: 3}
   - {fileID: 21300000, guid: ffb27dcdbfff46f0a575c0a1b94a828b, type: 3}

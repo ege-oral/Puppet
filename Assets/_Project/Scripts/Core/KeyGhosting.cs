@@ -6,15 +6,40 @@ using UnityEngine.InputSystem;
 namespace Puppet.Prototype
 {
     /// <summary>
-    /// Keyboard ghosting memory. Most keyboards can't report some keys while certain 3+ others are
-    /// held (key-matrix wiring), so a chord can be physically impossible on one keyboard and fine
-    /// on another. When a letter is missed while 3+ keys were held, we remember "with these held,
-    /// this key doesn't come through" (saved per machine) and never ask for that combination again.
+    /// Keyboard ghosting memory. Most keyboards can't report some keys while certain others are held
+    /// (key-matrix wiring; some even with just 2 held, like G+M then U), so a chord can be physically
+    /// impossible on one keyboard and fine on another. When the same letter is missed twice with the
+    /// same keys held, we remember "with these held, this key doesn't come through" (saved per
+    /// machine) and never ask for that combination again. (Once could just be a slow finger.)
     /// </summary>
     public static class KeyGhosting
     {
         /// <summary>A missed key only counts as ghosting when at least this many keys were held.</summary>
-        public const int MinHeldForGhost = 3;
+        public const int MinHeldForGhost = 2;
+        /// <summary>The classic key-matrix rectangle: 3 corners held, the 4th doesn't come through.</summary>
+        const int RectangleHeld = 3;
+        /// <summary>Same miss this many times (this session) before it's saved as a ghost.</summary>
+        public const int SuspicionsToRecord = 2;
+
+        static readonly Dictionary<string, int> suspicions = new();
+
+        /// <summary>
+        /// A letter was missed with <paramref name="held"/> down. Counts it; the second time the same
+        /// thing happens it's recorded for good. Returns true when it was recorded now.
+        /// </summary>
+        public static bool Suspect(IEnumerable<Key> held, Key missed)
+        {
+            var set = new List<Key>(held);
+            set.Remove(missed);
+            if (set.Count < MinHeldForGhost) return false;
+            set.Sort();
+            string id = string.Join(",", set) + ">" + missed;
+            suspicions.TryGetValue(id, out int n);
+            suspicions[id] = ++n;
+            if (n < SuspicionsToRecord) return false;
+            Record(set, missed);
+            return true;
+        }
 
         const string PrefsKey = "Puppet.GhostCombos";
 
@@ -57,7 +82,7 @@ namespace Puppet.Prototype
             {
                 // A 3-key record is a full key-matrix rectangle (3 held + the missed one), and a
                 // rectangle works every way round: hold any 3 corners and the 4th doesn't come through.
-                if (c.held.Count == MinHeldForGhost && (c.blocked == candidate || c.held.Contains(candidate)))
+                if (c.held.Count == RectangleHeld && (c.blocked == candidate || c.held.Contains(candidate)))
                 {
                     bool rest = true;
                     if (c.blocked != candidate && !held.Contains(c.blocked)) rest = false;

@@ -61,6 +61,7 @@ namespace Puppet.PrototypeEditor
             foreach (var duel in Object.FindObjectsByType<FinaleDuel>(FindObjectsInactive.Include))
             {
                 duel.cageStates = new[] { C("HandCage_0"), C("HandCage_1"), C("HandCage_2"), C("HandCage_3") };
+                duel.cageAlone = C("Cage");
                 duel.cageWaitSide = 1.6f; // beside him, fully in frame
                 duel.stepOut = -2.6f; // out of the cage to the left, into the light
                 EditorUtility.SetDirty(duel);

@@ -89,7 +89,7 @@ namespace Puppet.Apartment
         Vector3 accordionBase;
         Transform accordionSeen;
         float accordionSqueeze = 1f;
-        bool upWasDown, escWasDown, shownByMe;
+        bool upWasDown, escWasDown, shownByMe, bellowsCouldFail = true;
         HoldMusic music;
         Text coinText;
         RectTransform coinHud;
@@ -200,6 +200,9 @@ namespace Puppet.Apartment
             if (Playing) return;
             ContestMode = true;
             DuelMode = duel;
+            // The contest is about playing it through, not surviving it: the bellows can't fail you there.
+            bellowsCouldFail = bellows.canFail;
+            if (!duel) bellows.canFail = false;
             beforePhrase = before;
             afterPhrase = after;
             active = contestPhrases;
@@ -282,6 +285,7 @@ namespace Puppet.Apartment
             walker.inputEnabled = true;
             if (ContestMode)
             {
+                bellows.canFail = bellowsCouldFail;
                 // The contest reports back (score, or -1 = walked off) and decides what happens.
                 ContestMode = false;
                 DuelMode = false;

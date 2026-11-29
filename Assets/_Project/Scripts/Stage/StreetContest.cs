@@ -11,10 +11,11 @@ namespace Puppet.Apartment
     /// The street contest.
     ///  - Day 2: a poster goes up (prize: the gold scissors, entry 25 coins). Walking past it,
     ///    Edmund reads it out; from then on the coin counter shows the goal (12/25).
-    ///  - Day 3: the booth is up at the end of the street. Pay the judge, then the big show
-    ///    (bellows + melody) while an applause meter fills. Over the line: the judge hands over
-    ///    the gold scissors and they snip the head string - every string falls, the bar flies off.
-    ///    Under it: "Again!" and the show restarts at once (no second fee).
+    ///  - Day 3: the booth is up at the end of the street. Pay the judge, then play three short
+    ///    phrases. Each finished phrase lights one of three lamps (no score, no bar); a popped
+    ///    letter just replays that phrase, and the bellows can't fail you here. All three lit:
+    ///    the judge hands over the gold scissors and they snip the head string - every string
+    ///    falls, the bar flies off.
     /// </summary>
     public class StreetContest : MonoBehaviour
     {
@@ -42,10 +43,7 @@ namespace Puppet.Apartment
         public float boothRange = 1.1f;
         public string feeLine = "Entry: {0} coins.";
         public string readyLine = "Ready when you are.";
-        public string againLine = "Again! With feeling!";
         public string winLine = "Splendid! The prize is yours.";
-        [Tooltip("Applause needed to win (average phrase score over the show, bellows + melody, 0..1).")]
-        [Range(0f, 1f)] public float passScore = 0.6f;
         public List<TaskSpec> contestPhrases = new()
         {
             new TaskSpec { name = "Contest 1", length = 4, cursedIndices = new[] { 2 }, beatsPerBalloon = 2.5f, waitForRelease = false },
@@ -62,8 +60,10 @@ namespace Puppet.Apartment
         SpriteRenderer glow, boothGlow;
         Transform judge;
         bool shownByMe, upWasDown;
-        RectTransform meter, meterFill;
-        Image meterFillImg;
+        RectTransform lampRow;
+        readonly Image[] lamps = new Image[3];
+        readonly float[] lampPop = new float[3];
+        int lit;
         AudioSource sfx;
         AudioClip bell, cheer;
 
@@ -79,7 +79,7 @@ namespace Puppet.Apartment
             sfx = gameObject.AddComponent<AudioSource>();
             bell = ProceduralAudio.Blip(1760f, 0.4f, 0.6f);
             cheer = ProceduralAudio.Arpeggio(523f, 0.4f);
-            BuildMeter();
+            BuildLamps();
         }
 
         void Update()
@@ -115,7 +115,7 @@ namespace Puppet.Apartment
             Pulse(boothGlow, onStreet && BoothUp && !ContestWon && !busy, atBooth);
 
             if (performance != null) performance.coinGoal = (PosterSeen || BoothUp) && !Paid ? entryFee : 0;
-            UpdateMeter();
+            UpdateLamps();
         }
 
         void Say(Transform who, string line, bool up)
@@ -158,28 +158,14 @@ namespace Puppet.Apartment
                 walker.inputEnabled = true;
             }
             Busy = false;
-            performance.StartContest(street.ContestSpot.position.x, contestPhrases, OnShowDone);
+            lit = 0;
+            performance.StartContest(street.ContestSpot.position.x, contestPhrases, OnShowDone, after: (i, _) => LightLamp(i));
         }
 
         void OnShowDone(float score)
         {
-            if (score < 0f) return; // walked off (Esc): already paid, "Ready when you are."
-            if (score >= passScore) StartCoroutine(Win());
-            else StartCoroutine(Again());
-        }
-
-        IEnumerator Again()
-        {
-            Busy = true;
-            walker.inputEnabled = false;
-            Say(judge, againLine, false);
-            edmund.SetFace("Sad");
-            yield return new WaitForSeconds(1.4f);
-            bubble.Hide();
-            shownByMe = false;
-            walker.inputEnabled = true;
-            Busy = false;
-            performance.StartContest(street.ContestSpot.position.x, contestPhrases, OnShowDone); // instant retry
+            if (score < 0f) { lit = 0; return; } // walked off (Esc): already paid, "Ready when you are."
+            StartCoroutine(Win()); // every phrase played: every lamp is lit
         }
 
         IEnumerator Win()
@@ -227,34 +213,47 @@ namespace Puppet.Apartment
             Destroy(c.gameObject);
         }
 
-        // ---------- applause meter (no words: a bar, a gold mark where it's good enough) ----------
+        // ---------- three lamps (no words, no score: one lights per finished phrase) ----------
 
-        void UpdateMeter()
+        void LightLamp(int i)
         {
-            bool on = performance.ContestMode && performance.Playing && !performance.DuelMode;
-            meter.gameObject.SetActive(on);
-            if (!on) return;
-            float score = Mathf.Clamp01(performance.ContestScore);
-            meterFill.sizeDelta = new Vector2(600f * score, 28f);
-            meterFillImg.color = score >= passScore ? new Color(0.98f, 0.82f, 0.35f) : Color.Lerp(new Color(0.86f, 0.24f, 0.2f), new Color(0.95f, 0.6f, 0.3f), score / passScore);
+            if (i < 0 || i >= lamps.Length) return;
+            lit = Mathf.Max(lit, i + 1);
+            lampPop[i] = 1f;
+            sfx.PlayOneShot(cheer, 0.7f);
         }
 
-        void BuildMeter()
+        void UpdateLamps()
         {
-            meter = Img("Applause", canvasRoot, new Color(0.16f, 0.11f, 0.09f), new Vector2(616f, 44f)).rectTransform;
-            meter.anchorMin = meter.anchorMax = new Vector2(0.5f, 1f);
-            meter.anchoredPosition = new Vector2(0f, -70f);
-            Img("Back", meter, new Color(0.97f, 0.9f, 0.78f), new Vector2(600f, 28f));
-            meterFillImg = Img("Fill", meter, Color.white, new Vector2(0f, 28f));
-            meterFill = meterFillImg.rectTransform;
-            meterFill.pivot = new Vector2(0f, 0.5f);
-            meterFill.anchoredPosition = new Vector2(-300f, 0f);
-            var line = Img("PassLine", meter, new Color(0.16f, 0.11f, 0.09f), new Vector2(4f, 40f)).rectTransform;
-            line.anchoredPosition = new Vector2(-300f + 600f * passScore, 0f);
-            var mark = Img("PassMark", meter, new Color(0.98f, 0.82f, 0.35f), new Vector2(22f, 22f)).rectTransform;
-            mark.anchoredPosition = new Vector2(-300f + 600f * passScore, 30f);
-            mark.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            meter.gameObject.SetActive(false);
+            bool on = performance.ContestMode && performance.Playing && !performance.DuelMode;
+            lampRow.gameObject.SetActive(on);
+            if (!on) return;
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                bool isLit = i < lit;
+                lampPop[i] = Mathf.MoveTowards(lampPop[i], 0f, Time.deltaTime * 2.5f);
+                // Unlit: a dim brass bulb. Lit: gold, with a little pop when it comes on; the next one breathes.
+                float breathe = !isLit && i == lit ? 0.06f * Mathf.Sin(Time.time * 5f) : 0f;
+                lamps[i].color = isLit ? new Color(1f, 0.85f, 0.38f) : new Color(0.42f, 0.34f, 0.26f);
+                lamps[i].rectTransform.localScale = Vector3.one * (1f + 0.45f * lampPop[i] * lampPop[i] + breathe);
+            }
+        }
+
+        void BuildLamps()
+        {
+            lampRow = new GameObject("Contest Lamps", typeof(RectTransform)).GetComponent<RectTransform>();
+            lampRow.SetParent(canvasRoot, false);
+            lampRow.anchorMin = lampRow.anchorMax = new Vector2(0.5f, 1f);
+            lampRow.anchoredPosition = new Vector2(0f, -80f);
+            var bulb = InkArt.Blob(0.5f, 0.5f, Color.white);
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                var img = Img("Lamp " + (i + 1), lampRow, Color.white, new Vector2(70f, 70f));
+                img.sprite = bulb;
+                img.rectTransform.anchoredPosition = new Vector2((i - 1) * 110f, 0f);
+                lamps[i] = img;
+            }
+            lampRow.gameObject.SetActive(false);
         }
 
         static Image Img(string name, Transform parent, Color c, Vector2 size)

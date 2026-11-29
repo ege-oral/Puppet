@@ -200,6 +200,20 @@ namespace Puppet.Prototype
         {
             task = spec;
             Lesson = 0;
+            taskFailsInARow = 0;
+            pendingFreshTask = false;
+            BuildTask(spec);
+
+            // Caps that can pop grow on the beat: if the beat isn't going yet (no key pressed so far
+            // today, a dev skip...), they'd sit tiny and never grow. Start it now. Patient (lesson)
+            // caps don't need it: there, the first press starts the music.
+            if (!spec.patient) StartMusic();
+            StartAttempt(clock.IsRunning ? Math.Ceiling(Beat + 0.25) : double.MinValue);
+        }
+
+        /// <summary>The task's letters and steps (random ones unless the task names its letters).</summary>
+        void BuildTask(TaskSpec spec)
+        {
             SequenceNumber++;
             Attempt = 1;
             pendingNewSequence = false;
@@ -248,12 +262,6 @@ namespace Puppet.Prototype
                 for (int i = order.Count - 1; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); (order[i], order[j]) = (order[j], order[i]); }
                 foreach (int i in order) steps.Add(new Step { type = StepType.Release, balloon = i });
             }
-
-            // Caps that can pop grow on the beat: if the beat isn't going yet (no key pressed so far
-            // today, a dev skip...), they'd sit tiny and never grow. Start it now. Patient (lesson)
-            // caps don't need it: there, the first press starts the music.
-            if (!spec.patient) StartMusic();
-            StartAttempt(clock.IsRunning ? Math.Ceiling(Beat + 0.25) : double.MinValue);
         }
 
         /// <summary>A held key was let go during lesson 1: the cap went back to waiting.</summary>
@@ -310,6 +318,10 @@ namespace Puppet.Prototype
         readonly List<Step> steps = new();
         int stepIndex;
         bool pendingNewSequence;
+        bool pendingFreshTask;
+        int taskFailsInARow;
+        [Tooltip("A task that fails this many times in a row deals completely fresh letters (a guaranteed way out of any letters this keyboard can't play).")]
+        public int freshLettersAfterFails = 3;
         bool firstSequenceOfStage = true;
         double successEndBeat;
         int currentLength;
@@ -542,6 +554,12 @@ namespace Puppet.Prototype
                 case Phase.Failed:
                     if (beat >= NextStartBeat)
                     {
+                        if (pendingFreshTask && task != null)
+                        {
+                            // Stuck on the same letters: deal fresh ones (a way out of any impossible chord).
+                            pendingFreshTask = false;
+                            BuildTask(task);
+                        }
                         if (pendingNewSequence) DealNewSequence();
                         StartAttempt(NextStartBeat);
                     }
@@ -941,7 +959,7 @@ namespace Puppet.Prototype
                 if (kbNow[k].isPressed) held.Add(k);
             if (held.Count < KeyGhosting.MinHeldForGhost) return false;
 
-            KeyGhosting.Record(held, missed.key);
+            KeyGhosting.Suspect(held, missed.key); // saved for good only if it happens again
             var used = new List<Key>();
             foreach (var b in balloons) { used.Add(b.originalKey); used.Add(b.key); }
             var chord = new List<Key>(held);
@@ -1062,6 +1080,12 @@ namespace Puppet.Prototype
             NextStartBeat = Math.Ceiling(Beat) + pauseBeatsAfterFail;
             CurrentPhase = Phase.Failed;
             if (task != null) TaskFailed?.Invoke(task);
+            if (task != null && Lesson == 0 && (task.keys == null || task.keys.Length == 0))
+            {
+                // Same letters again... unless it keeps failing: then fresh ones (never stuck, even
+                // where Esc isn't an option, like the final duel).
+                if (++taskFailsInARow >= Mathf.Max(1, freshLettersAfterFails)) { taskFailsInARow = 0; pendingFreshTask = true; }
+            }
             if (Lesson > 0 || task != null) return; // lessons & tasks: same letters again, as often as needed
 
             Tension = Mathf.Max(0f, Tension - failPenalty);

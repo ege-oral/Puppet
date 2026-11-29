@@ -501,6 +501,7 @@ namespace Puppet.PrototypeEditor
             ImportPainted("Office", 131.7f, set.paintedSprites, f => set.paintedFloor = f);
             ImportPainted("Manager", 182.7f, set.managerSprites, null);
             set.grimsbySprite = LoadSprite("Assets/_Game/Art/Characters/Boss.png");
+            set.scissorsSprite = LoadSprite(PropsDir + "Prop_Scissors_Grey.png");
             set.letterStackArt = LoadSprite(PropsDir + "Prop_LetterStack.png");
             set.inkwellArt = LoadSprite(PropsDir + "Prop_Inkwell.png");
             set.nameplateArt = LoadSprite(PropsDir + "Prop_Nameplate.png");

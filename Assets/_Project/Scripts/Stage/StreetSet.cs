@@ -18,8 +18,8 @@ namespace Puppet.Apartment
         static readonly Color Plaster = new(0.55f, 0.5f, 0.42f);
         static readonly Color ShopGreen = new(0.18f, 0.3f, 0.24f);
         static readonly Color Bronze = new(0.8f, 0.5f, 0.25f);
-        static readonly Color Silver = new(0.8f, 0.83f, 0.88f);
-        static readonly Color Gold = new(1f, 0.8f, 0.3f);
+        public static readonly Color Silver = new(0.8f, 0.83f, 0.88f);
+        public static readonly Color Gold = new(1f, 0.8f, 0.3f);
         static readonly Color LampGlow = new(1f, 0.8f, 0.45f);
         static readonly Color RoadPainted = new(0.23f, 0.17f, 0.13f);
 
@@ -92,6 +92,8 @@ namespace Puppet.Apartment
                 var metals = new[] { Bronze, Silver, Gold };
                 for (int i = 0; i < WindowScissors.Length && i < metals.Length; i++)
                     if (WindowScissors[i] != null) DrawScissors(WindowScissors[i], grey, metals[i]);
+                // The contest prize on the judge's cushion: the same drawing, in gold.
+                if (PrizeScissors != null) DrawScissors(PrizeScissors, grey, Gold);
             }
 
             if (priceTagSprite != null)
@@ -126,7 +128,8 @@ namespace Puppet.Apartment
 
         // One drawn pair over a box pair: the box blades/rings hide (the snip still swings the "Blade"
         // children, and the drawing snaps open and shut with them via StringSnip).
-        static void DrawScissors(Transform s, Sprite grey, Color metal)
+        /// <summary>Hide a pair's box placeholder and draw the scissors drawing over it, tinted <paramref name="metal"/>.</summary>
+        public static void DrawScissors(Transform s, Sprite grey, Color metal)
         {
             if (s.Find("Art") != null) return;
             foreach (Transform c in s) Hide(c);
@@ -153,7 +156,7 @@ namespace Puppet.Apartment
         static readonly Dictionary<Sprite, Sprite> greys = new();
 
         /// <summary>A grey copy of a drawing (keeps the ink, loses the red handles) so a tint can make it any metal.</summary>
-        static Sprite Greyscale(Sprite sp)
+        public static Sprite Greyscale(Sprite sp)
         {
             if (sp.name.EndsWith("_Grey")) return sp; // already a grey drawing (Prop_Scissors_Grey)
             if (greys.TryGetValue(sp, out var g) && g != null) return g;
