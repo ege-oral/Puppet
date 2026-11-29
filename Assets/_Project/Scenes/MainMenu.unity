@@ -151,12 +151,16 @@ MonoBehaviour:
   gameScene: Efe's Stage
   backdrop: {fileID: 21300000, guid: fa90709ab84784c1cb3157e2d9ae80d2, type: 3}
   titleLogo: {fileID: 21300000, guid: 4900f8655acc94735b02c8ab2464b871, type: 3}
+  taglineBanner: {fileID: 21300000, guid: a4bffc6a8ac1b4c43b5351d6f15d3882, type: 3}
   buttonSprite: {fileID: 21300000, guid: 99df70b3aa674a4882c201a523d76152, type: 3}
   buttonPressedSprite: {fileID: 21300000, guid: 5b2e8b146a4c48e88c17a5bfc13bd5e4, type: 3}
   musicOnIcon: {fileID: 21300000, guid: 87c646c2a1a1b431c853c9aea2ea11f2, type: 3}
   musicOffIcon: {fileID: 21300000, guid: 6b5d32020ca264cbd9c97920db5c84bf, type: 3}
+  curtainLeft: {fileID: 0}
+  curtainRight: {fileID: 0}
   font: {fileID: 0}
-  title: Puppet
+  title: Unstrung
+  tagline: Do you believe you ever had a choice?
   startLabel: Start
   musicOnLabel: 'Music: On'
   musicOffLabel: 'Music: Off'
@@ -164,6 +168,7 @@ MonoBehaviour:
   menuMusicVolume: 0.5
   fadeInSeconds: 0.8
   fadeOutSeconds: 0.7
+  curtainOpening: 1
   titleSway: 1.5
 --- !u!4 &227377669
 Transform:

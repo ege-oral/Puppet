@@ -27,8 +27,10 @@ namespace Puppet.Menu
         [Header("Art (all optional; empty = placeholder)")]
         [Tooltip("Full-screen backdrop, 1920x1080. Empty = black stage with a spotlight.")]
         public Sprite backdrop;
-        [Tooltip("Title logo sign, transparent PNG. Empty = 'Puppet' in Pirata One.")]
+        [Tooltip("Title logo sign, transparent PNG. Empty = the title in Pirata One.")]
         public Sprite titleLogo;
+        [Tooltip("Tagline banner hanging under the title sign (UI_MenuTagline), transparent PNG. Empty = the tagline text in Pirata One.")]
+        public Sprite taglineBanner;
         [Tooltip("Button frame (Assets/_Game/Art/UI/UI_Button).")]
         public Sprite buttonSprite;
         [Tooltip("Button frame while pressed (UI_ButtonPressed).")]
@@ -45,7 +47,8 @@ namespace Puppet.Menu
         public Font font;
 
         [Header("Words")]
-        public string title = "Puppet";
+        public string title = "Unstrung";
+        public string tagline = "Do you believe you ever had a choice?";
         public string startLabel = "Start";
         public string musicOnLabel = "Music: On";
         public string musicOffLabel = "Music: Off";
@@ -63,10 +66,10 @@ namespace Puppet.Menu
         [Tooltip("How far the title sways on its strings (degrees).")]
         public float titleSway = 1.5f;
 
-        const float TitleTop = 400f; // canvas px above centre
+        const float TitleTop = 470f; // canvas px above centre
 
         Canvas canvas;
-        RectTransform titleRt, startRt, musicRt;
+        RectTransform titleRt, taglineRt, startRt, musicRt;
         Image fade, musicIcon;
         Text musicText;
         Button startButton, musicButton;
@@ -124,6 +127,9 @@ namespace Puppet.Menu
                 titleRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * titleSway);
                 titleRt.anchoredPosition = new Vector2(0f, TitleTop + Mathf.Sin(now * 1.3f) * 6f);
             }
+            // The tagline hangs from the sign and swings a beat behind it.
+            if (taglineRt != null)
+                taglineRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f - 0.7f) * titleSway * 0.8f);
 
             // Hovered / selected button leans in a little.
             Pop(startRt, startButton, dt);
@@ -239,8 +245,30 @@ namespace Puppet.Menu
             titleRt = (RectTransform)titleGo.transform;
             titleRt.SetParent(root, false);
             titleRt.pivot = new Vector2(0.5f, 1f); // swings from the top, where the strings are tied
-            titleRt.sizeDelta = new Vector2(1100f, 440f);
+            titleRt.sizeDelta = new Vector2(950f, 380f);
             titleRt.anchoredPosition = new Vector2(0f, TitleTop);
+
+            // Tagline: a paper banner hanging from the bottom of the sign on its own two strings
+            // (built first, so its strings tuck in behind the sign).
+            taglineRt = new GameObject("Tagline", typeof(RectTransform)).GetComponent<RectTransform>();
+            taglineRt.SetParent(titleRt, false);
+            taglineRt.anchorMin = taglineRt.anchorMax = new Vector2(0.5f, 0f);
+            taglineRt.pivot = new Vector2(0.5f, 1f); // swings from where its strings tie on
+            taglineRt.sizeDelta = new Vector2(760f, 253f);
+            taglineRt.anchoredPosition = new Vector2(0f, 50f);
+            if (taglineBanner != null)
+            {
+                var img = NewImage("Banner", taglineRt, taglineBanner, Color.white);
+                Stretch(img.rectTransform);
+                img.preserveAspect = true;
+            }
+            else if (!string.IsNullOrEmpty(tagline))
+            {
+                var line = NewText("Tagline Text", taglineRt, tagline, 46, Cream);
+                Stretch(line.rectTransform);
+                line.fontStyle = FontStyle.Italic;
+            }
+
             if (titleLogo != null)
             {
                 var img = NewImage("Logo", titleRt, titleLogo, Color.white);
@@ -266,9 +294,9 @@ namespace Puppet.Menu
             }
 
             // Buttons, stacked under the title.
-            startButton = NewButton("Start Button", root, startLabel, new Vector2(0f, -170f), new Vector2(440f, 165f), 92, out startRt, out _);
+            startButton = NewButton("Start Button", root, startLabel, new Vector2(0f, -205f), new Vector2(440f, 165f), 92, out startRt, out _);
             startButton.onClick.AddListener(StartGame);
-            musicButton = NewButton("Music Button", root, musicOnLabel, new Vector2(0f, -340f), new Vector2(380f, 142f), 64, out musicRt, out musicText);
+            musicButton = NewButton("Music Button", root, musicOnLabel, new Vector2(0f, -375f), new Vector2(380f, 142f), 64, out musicRt, out musicText);
             musicButton.onClick.AddListener(ToggleMusic);
             musicIcon = NewImage("Music Icon", musicRt, null, Color.white);
             var irt = musicIcon.rectTransform;

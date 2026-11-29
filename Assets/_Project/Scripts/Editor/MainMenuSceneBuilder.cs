@@ -43,6 +43,7 @@ namespace Puppet.PrototypeEditor
             menu.buttonPressedSprite = Sprite(Ui + "UI_ButtonPressed.png");
             menu.backdrop = Sprite(MenuArt + "UI_MenuBackdrop.png");
             menu.titleLogo = Sprite(MenuArt + "UI_MenuTitle.png");
+            menu.taglineBanner = Sprite(MenuArt + "UI_MenuTagline.png");
             menu.musicOnIcon = Sprite(MenuArt + "UI_MusicOn.png");
             menu.musicOffIcon = Sprite(MenuArt + "UI_MusicOff.png");
             menu.curtainLeft = Sprite(MenuArt + "UI_CurtainLeft.png");
