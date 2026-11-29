@@ -58,6 +58,10 @@ namespace Puppet.Apartment
         public List<Sprite> coworkerSprites = new();
         [Tooltip("Grimsby's computer (Assets/_Game/Art/Props/Prop_ManagerMonitor.png); a box when empty.")]
         public Sprite monitorSprite;
+        [Tooltip("The exit door in Grimsby's corner (Office_ExitDoor.png): closed, straight on. Empty = the door cut from his room's painting.")]
+        public Sprite exitDoorSprite;
+        [Tooltip("World height of the drawn exit door (frame included), standing on the floor.")]
+        public float exitDoorHeight = 2.75f;
         [Tooltip("The glass partition between the open office and Grimsby's corner (Prop_OfficePartition.png).")]
         public Sprite partitionSprite;
         [Tooltip("Grimsby's corner reuses the office wallpaper, warmer and darker.")]
@@ -217,6 +221,20 @@ namespace Puppet.Apartment
             return root;
         }
 
+        /// <summary>Swap the painted, half-open exit door for the drawn closed one (works on a set already
+        /// in the scene: the old door is switched off, kept; re-running replaces the drawing).</summary>
+        public void ApplyExitDoor()
+        {
+            if (exitDoorSprite == null || ExitDoor == null) return;
+            var old = ExitDoor.Find("MDoor");
+            if (old != null) old.gameObject.SetActive(false);
+            var prev = ExitDoor.Find("DoorArt");
+            if (prev != null) DestroyImmediate(prev.gameObject);
+            float k = exitDoorHeight / (exitDoorSprite.rect.height / exitDoorSprite.pixelsPerUnit);
+            var sr = InkArt.Add("DoorArt", ExitDoor, exitDoorSprite, new Vector3(0f, exitDoorHeight * 0.5f, 2.45f), -28);
+            sr.transform.localScale = Vector3.one * k;
+        }
+
         // ---------- Box decor (placeholder) ----------
 
         void BoxDecor(Transform r)
@@ -333,6 +351,7 @@ namespace Puppet.Apartment
                 MStand(ExitDoor, "MDoor", 0f, 172, 668, 2.45f, -28);
                 var glow = InkArt.Add("Glow", ExitDoor, InkArt.Glow(), new Vector3(0f, 1.4f, 2.3f), -24, new Color(1f, 0.85f, 0.5f, 0f));
                 glow.transform.localScale = Vector3.one * 3f;
+                ApplyExitDoor();
             }
             else ExitDoor = Door(r, "ExitDoor", 12.7f, new Color(0.4f, 0.42f, 0.45f));
 

@@ -506,6 +506,7 @@ namespace Puppet.PrototypeEditor
             set.inkwellArt = LoadSprite(PropsDir + "Prop_Inkwell.png");
             set.nameplateArt = LoadSprite(PropsDir + "Prop_Nameplate.png");
             set.monitorSprite = LoadSprite(PropsDir + "Prop_ManagerMonitor.png");
+            set.exitDoorSprite = LoadSprite(PropsDir + "Office_ExitDoor.png");
             set.coworkerSprites.Clear();
             set.partitionSprite = LoadSprite(PropsDir + "Prop_OfficePartition.png");
             // Three desks: Coworker1, Coworker2, then Coworker3 once it's drawn (Coworker1 again until then).

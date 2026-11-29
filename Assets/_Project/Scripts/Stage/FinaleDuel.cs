@@ -352,8 +352,8 @@ namespace Puppet.Apartment
             walker.inputEnabled = true;
         }
 
-        // The door drawing (Finale_Door_Closed): opaque from x 69 to 955 and y 39 to 1475 of 1024 x 1536.
-        const float DoorOpaqueRight = 955f / 1024f, DoorOpaqueBottom = 1475f / 1536f;
+        // The door drawing (Finale_Door_Closed): opaque from x 122 to 901 and y 117 to 1483 of 1024 x 1536.
+        const float DoorOpaqueRight = 901f / 1024f, DoorOpaqueBottom = 1483f / 1536f;
 
         SpriteRenderer DoorArt()
         {

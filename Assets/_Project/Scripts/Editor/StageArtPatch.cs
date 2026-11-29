@@ -31,6 +31,27 @@ namespace Puppet.PrototypeEditor
             Debug.Log("[Puppet] New art applied to " + active.path + " (in place)");
         }
 
+        [MenuItem("Puppet/Apply Office Exit Door (in place)")]
+        static void ApplyExitDoorMenu()
+        {
+            var active = EditorSceneManager.GetActiveScene();
+            if (active.path != StageSceneBuilder.ScenePath)
+            {
+                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                active = EditorSceneManager.OpenScene(StageSceneBuilder.ScenePath);
+            }
+            var door = AssetDatabase.LoadAllAssetsAtPath(Props + "Office_ExitDoor.png").OfType<Sprite>().FirstOrDefault();
+            foreach (var office in Object.FindObjectsByType<OfficeSet>(FindObjectsInactive.Include))
+            {
+                office.exitDoorSprite = door;
+                office.ApplyExitDoor();
+                EditorUtility.SetDirty(office);
+            }
+            EditorSceneManager.MarkSceneDirty(active);
+            EditorSceneManager.SaveScene(active);
+            Debug.Log("[Puppet] Office exit door applied (in place)");
+        }
+
         public static void Apply()
         {
             Sprite S(string n) => AssetDatabase.LoadAllAssetsAtPath(Props + n + ".png").OfType<Sprite>().FirstOrDefault();
@@ -66,6 +87,16 @@ namespace Puppet.PrototypeEditor
                 duel.stepOut = -2.6f; // out of the cage to the left, into the light
                 EditorUtility.SetDirty(duel);
             }
+
+            // The office exit door: the drawn, closed one instead of the slanted cut-out.
+            var exitDoor = S("Office_ExitDoor");
+            if (exitDoor != null)
+                foreach (var office in Object.FindObjectsByType<OfficeSet>(FindObjectsInactive.Include))
+                {
+                    office.exitDoorSprite = exitDoor;
+                    office.ApplyExitDoor();
+                    EditorUtility.SetDirty(office);
+                }
 
             var chair = S("Prop_Chair");
             foreach (var st in Object.FindObjectsByType<Station>(FindObjectsInactive.Include))
