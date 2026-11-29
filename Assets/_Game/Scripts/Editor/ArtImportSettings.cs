@@ -11,7 +11,9 @@ namespace PuppetGame.EditorTools
         {
             if (!assetPath.StartsWith(ArtFolder)) return;
             var importer = (TextureImporter)assetImporter;
-            if (!importer.importSettingsMissing && importer.textureType == TextureImporterType.Sprite) return;
+            // Only a file's first import: after that its settings are left alone, so a texture set
+            // up on purpose (e.g. a repeating floor or curtain) isn't turned back into a sprite.
+            if (!importer.importSettingsMissing) return;
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;

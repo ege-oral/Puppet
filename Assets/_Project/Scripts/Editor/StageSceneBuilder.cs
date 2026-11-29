@@ -103,6 +103,19 @@ namespace Puppet.PrototypeEditor
             finaleSet.curtainLSprite = LoadSprite(PropsDir + "Theatre_CurtainL.png");
             finaleSet.curtainRSprite = LoadSprite(PropsDir + "Theatre_CurtainR.png");
             finaleSet.valanceSprite = LoadSprite(PropsDir + "Theatre_Valance.png");
+            const string fin = "Assets/_Game/Art/Finale/";
+            finaleSet.backCurtainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(fin + "Finale_BackCurtain.png");
+            finaleSet.stageFloorTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(fin + "Finale_StageFloor.png");
+            finaleSet.flatASprite = LoadSprite(fin + "Finale_Flat_A.png");
+            finaleSet.flatBSprite = LoadSprite(fin + "Finale_Flat_B.png");
+            finaleSet.oldBedSprite = LoadSprite(fin + "Finale_OldBed.png");
+            finaleSet.lampPostSprite = LoadSprite(fin + "Finale_LampPost.png");
+            finaleSet.crateSprite = LoadSprite(fin + "Finale_Crate.png");
+            finaleSet.sandbagSprite = LoadSprite(fin + "Finale_Sandbag.png");
+            finaleSet.footlightSprite = LoadSprite(fin + "Finale_Footlight.png");
+            finaleSet.doorClosedSprite = LoadSprite(fin + "Finale_Door_Closed.png");
+            finaleSet.doorOpenSprite = LoadSprite(fin + "Finale_Door_Open.png");
+            finaleSet.foregroundRailSprite = LoadSprite(fin + "Finale_ForegroundRail.png");
             finaleSet.transform.position = new Vector3(200f, 0f, 0f);
             finaleSet.minX = -4f;
             finaleSet.maxX = 52f;
@@ -421,6 +434,7 @@ namespace Puppet.PrototypeEditor
             // the Scene view (Play reuses them instead of rebuilding).
             foreach (var stageSet in Object.FindObjectsByType<StageSet>(FindObjectsSortMode.None)) stageSet.EnsureBuilt();
             foreach (var st in Object.FindObjectsByType<StreetSet>(FindObjectsSortMode.None)) st.DressShop(); // drawn shop art, baked too
+            foreach (var fs in Object.FindObjectsByType<FinaleSet>(FindObjectsSortMode.None)) fs.DressFinale(); // drawn finale art too
             foreach (var station in Object.FindObjectsByType<Station>(FindObjectsSortMode.None)) station.EnsureBuilt();
 
             // Painted apartment: the coffee machine is in the painting, so the box counter goes.

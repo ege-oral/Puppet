@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Puppet.Apartment
@@ -23,6 +24,24 @@ namespace Puppet.Apartment
         public Sprite theatreSprite;
         public Sprite curtainLSprite, curtainRSprite, valanceSprite;
 
+        [Header("Drawn finale (Assets/_Game/Art/Finale): replaces the boxes; empty = the box stays")]
+        [Tooltip("Velvet back curtain, repeated along the whole run (Finale_BackCurtain).")]
+        public Texture2D backCurtainTexture;
+        [Tooltip("Plank stage floor, tiled (Finale_StageFloor).")]
+        public Texture2D stageFloorTexture;
+        [Tooltip("The old scenery flats leaning on the curtain: the back of one, a torn apartment wall.")]
+        public Sprite flatASprite, flatBSprite;
+        [Tooltip("Pieces of his old life left on the empty stage.")]
+        public Sprite oldBedSprite, lampPostSprite, crateSprite;
+        [Tooltip("Fly rope with its sandbag, hanging from the dark.")]
+        public Sprite sandbagSprite;
+        [Tooltip("One footlight along the front edge (repeated).")]
+        public Sprite footlightSprite;
+        [Tooltip("The little door at the end: closed (light under it), and open onto light (when he's free).")]
+        public Sprite doorClosedSprite, doorOpenSprite;
+        [Tooltip("Close-up silhouette: the orchestra pit rail, music stand and cello (in place of the footlight silhouettes).")]
+        public Sprite foregroundRailSprite;
+
         /// <summary>The door at the end of the run (Phase 2 waits behind it).</summary>
         [field: SerializeField, HideInInspector] public Transform EndDoor { get; private set; }
 
@@ -33,6 +52,163 @@ namespace Puppet.Apartment
             ambient = new Color(0.22f, 0.18f, 0.2f);
             sunColor = new Color(1f, 0.85f, 0.65f);
             sunIntensity = 0.45f;
+        }
+
+        protected override void Awake()
+        {
+            base.Awake();
+            DressFinale();
+        }
+
+        // ---------- Drawn finale over the box placeholders ----------
+
+        /// <summary>
+        /// Swaps the finale's box placeholders for the drawings that are assigned. Works on the set
+        /// already baked into the scene (the boxes are only switched off), and only adds what's
+        /// missing, so it's safe to run again (also at Play).
+        /// </summary>
+        [ContextMenu("Dress Finale (bake the drawn art into the scene)")]
+        public void DressFinale()
+        {
+            var r = transform;
+
+            // Floor and back curtain: the drawn textures repeated over the long boxes (unlit, like the street road).
+            if (stageFloorTexture != null && Tile(r.Find("Stage"), stageFloorTexture, "Finale Stage Floor",
+                    s => new Vector2(s.x / 2.6f, s.z / 2.6f * 0.5f), new Color(0.78f, 0.78f, 0.78f)))
+                foreach (Transform c in r) if (c.name == "Seam") Hide(c);
+            if (backCurtainTexture != null && Tile(r.Find("Curtain"), backCurtainTexture, "Finale Back Curtain",
+                    s => new Vector2(s.x / (s.y * backCurtainTexture.width / backCurtainTexture.height), 1f), new Color(0.85f, 0.85f, 0.85f)))
+                foreach (Transform c in r) if (c.name == "Fold") Hide(c);
+
+            // The old scenery flats (alternating the two drawings), with their braces and battens.
+            int flat = 0;
+            foreach (var t in Children("Flat"))
+            {
+                var sp = flat++ % 2 == 0 ? flatASprite : flatBSprite;
+                if (sp == null || !Hide(t)) continue;
+                float x = t.localPosition.x;
+                foreach (Transform c in r) if ((c.name is "Brace" or "Batten") && Mathf.Abs(c.localPosition.x - x) < 0.2f) Hide(c);
+                Place(r, "FlatArt", sp, x, 0f, 3.5f, 2.2f, -30);
+            }
+            // Pieces of his old life.
+            ByWidth("OldBed", oldBedSprite, 2.6f, 1.6f);
+            ByHeight("OldPost", lampPostSprite, 3.6f, 1.8f);
+            ByWidth("OldCrate", crateSprite, 1.0f, 1.4f);
+
+            // Fly ropes with their sandbags.
+            if (sandbagSprite != null)
+                foreach (var t in Children("Sandbag"))
+                {
+                    if (!Hide(t)) continue;
+                    float x = t.localPosition.x;
+                    foreach (Transform c in r) if (c.name == "FlyRope" && Mathf.Abs(c.localPosition.x - x) < 0.1f) Hide(c);
+                    Place(r, "SandbagArt", sandbagSprite, x, 2.7f, 4.6f, 1.8f, -32);
+                }
+            // Footlights along the front edge (the point lights stay).
+            if (footlightSprite != null)
+                foreach (var t in Children("Hood"))
+                {
+                    if (!Hide(t)) continue;
+                    float x = t.localPosition.x;
+                    foreach (Transform c in r) if (c.name == "Footlight" && Mathf.Abs(c.localPosition.x - x) < 0.1f) Hide(c);
+                    Place(r, "FootlightArt", footlightSprite, x, 0f, 0.5f, -5.6f, 30);
+                }
+
+            // The little door at the end (its curtains stay in front of it).
+            if (doorClosedSprite != null && EndDoor != null && EndDoor.Find("DoorArt") == null)
+            {
+                foreach (var n in new[] { "DoorFrame", "Door", "Knob", "Sliver" }) { var c = EndDoor.Find(n); if (c != null) Hide(c); }
+                Place(EndDoor, "DoorArt", doorClosedSprite, 0f, 0f, 2.5f, 2.42f, -26);
+            }
+
+            // Close-up foreground: the orchestra pit rail in place of the footlight silhouettes.
+            var sil = r.Find("Foreground (close-up)/Silhouettes");
+            if (foregroundRailSprite != null && sil != null)
+                foreach (Transform c in sil)
+                {
+                    if (c.name != "Footlights" || !c.gameObject.activeSelf) continue;
+                    c.gameObject.SetActive(false);
+                    Sil(sil, "PitRail", foregroundRailSprite, c.localPosition.x, new Rect(8, 120, 1984, 547), 0.9f, 1.95f);
+                }
+        }
+
+        /// <summary>He's free: the little door swings open onto light.</summary>
+        public void OpenDoor()
+        {
+            if (EndDoor == null) return;
+            var art = EndDoor.Find("DoorArt")?.GetComponent<SpriteRenderer>();
+            if (art != null && doorOpenSprite != null) art.sprite = doorOpenSprite; // same canvas: swaps in place
+            var light = EndDoor.Find("Light")?.GetComponent<Light>();
+            if (light != null) { light.intensity *= 2.5f; light.range *= 1.5f; }
+        }
+
+        List<Transform> Children(string name)
+        {
+            var list = new List<Transform>();
+            foreach (Transform c in transform) if (c.name == name) list.Add(c);
+            return list;
+        }
+
+        void ByWidth(string box, Sprite sp, float width, float z)
+        {
+            var t = transform.Find(box);
+            if (sp == null || t == null || !Hide(t)) return;
+            Place(transform, box + "Art", sp, t.localPosition.x, 0f, width * sp.rect.height / sp.rect.width, z, -28);
+        }
+
+        void ByHeight(string box, Sprite sp, float height, float z)
+        {
+            var t = transform.Find(box);
+            if (sp == null || t == null || !Hide(t)) return;
+            Place(transform, box + "Art", sp, t.localPosition.x, 0f, height, z, -28);
+        }
+
+        // A drawn texture repeated on a flat quad laid over a long box (a cube's faces map textures
+        // sideways), the box switched off. False if it was already done (or there's no box).
+        static bool Tile(Transform box, Texture2D tex, string name, System.Func<Vector3, Vector2> repeats, Color tint)
+        {
+            if (box == null || box.parent.Find(box.name + "Art") != null) return false;
+            var s = box.localScale;
+            bool flat = s.y < s.z; // the floor lies flat; the curtain stands up
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = box.name + "Art";
+            var col = q.GetComponent<Collider>();
+            if (Application.isPlaying) Destroy(col); else DestroyImmediate(col);
+            var t = q.transform;
+            t.SetParent(box.parent, false);
+            if (flat)
+            {
+                t.localPosition = new Vector3(box.localPosition.x, box.localPosition.y + s.y * 0.5f + 0.001f, box.localPosition.z);
+                t.localRotation = Quaternion.Euler(90f, 0f, 0f); // facing up
+                t.localScale = new Vector3(s.x, s.z, 1f);
+            }
+            else
+            {
+                t.localPosition = new Vector3(box.localPosition.x, box.localPosition.y, box.localPosition.z - s.z * 0.5f - 0.001f);
+                t.localScale = new Vector3(s.x, s.y, 1f); // a quad faces the camera (-z) as it is
+            }
+            var m = new Material(Prims.Glow(Color.white)) { name = name };
+            m.SetTexture("_BaseMap", tex);
+            m.SetTextureScale("_BaseMap", repeats(s));
+            m.SetColor("_BaseColor", tint);
+            var rend = q.GetComponent<Renderer>();
+            rend.sharedMaterial = m;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Hide(box);
+            return true;
+        }
+
+        // Switches a placeholder's renderers off (kept in the scene). False if it was already off.
+        static bool Hide(Transform t)
+        {
+            bool any = false;
+            foreach (var rend in t.GetComponentsInChildren<Renderer>(true))
+            {
+                if (rend is SpriteRenderer) continue;
+                any |= rend.enabled;
+                rend.enabled = false;
+            }
+            return any;
         }
 
         protected override void Build()

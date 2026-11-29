@@ -296,6 +296,7 @@ namespace Puppet.Apartment
         {
             walker.inputEnabled = false;
             walker.holdAtX = walker.transform.position.x;
+            if (finaleSet != null) finaleSet.OpenDoor(); // the little door swings open onto light
             yield return new WaitForSeconds(0.4f);
             // To attention, hand to his brow, held until the curtains have met (closing takes 1.6 s).
             edmund.PlayAction("OBEY", 0.6f + saluteHold + 1.6f + 1.2f);

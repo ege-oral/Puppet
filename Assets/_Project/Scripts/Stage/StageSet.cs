@@ -151,7 +151,7 @@ namespace Puppet.Apartment
             }
         }
 
-        static void Sil(Transform parent, string name, Sprite sp, float centreX, Rect content, float bottomY, float topY)
+        protected static void Sil(Transform parent, string name, Sprite sp, float centreX, Rect content, float bottomY, float topY)
         {
             if (sp == null) return;
             float wpp = (topY - bottomY) / content.height; // world units per drawing pixel
