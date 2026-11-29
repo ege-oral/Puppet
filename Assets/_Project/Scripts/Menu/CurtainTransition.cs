@@ -70,6 +70,8 @@ namespace Puppet.Menu
         public float creditsDelay = 3f;
         [Tooltip("Credits roll speed (canvas px per second).")]
         public float creditsSpeed = 110f;
+        [Tooltip("Shown once the credits have stopped (and the hold has passed): any key goes back to the menu.")]
+        public string backPrompt = "Press any key to return to the main menu";
 
         // The stage opening in UI_MenuBackdrop (1672 x 941), on the 1920 x 1080 canvas: inside the
         // arch and the valance, between the tied-back curtains.
@@ -120,9 +122,19 @@ namespace Puppet.Menu
             {
                 while (true) { SwayCard(); yield return null; } // stay on it
             }
+            // Then: how to get back, fading in and gently pulsing on the stage floor.
+            var prompt = CreditLine(backPrompt, 44, new Color(0.97f, 0.9f, 0.78f));
+            prompt.rectTransform.SetParent(transform, false);
+            prompt.rectTransform.anchorMin = prompt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            prompt.rectTransform.anchoredPosition = new Vector2(0f, -405f);
+            float shown = 0f;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             while (kb == null || !kb.anyKey.wasPressedThisFrame)
             {
+                shown += Time.unscaledDeltaTime;
+                var c = prompt.color;
+                c.a = Mathf.Clamp01(shown / 0.8f) * (0.75f + 0.25f * Mathf.Sin(shown * 3f));
+                prompt.color = c;
                 SwayCard();
                 yield return null;
                 kb = UnityEngine.InputSystem.Keyboard.current;
@@ -174,13 +186,20 @@ namespace Puppet.Menu
         // the valance and vanish under the stage floor's edge.
         void BuildFramed(Sprite card)
         {
+            // A dark fill for any screen wider or taller than the drawing...
+            var dark = new GameObject("Dark", typeof(RectTransform), typeof(Image));
+            var drt = (RectTransform)dark.transform;
+            drt.SetParent(transform, false);
+            drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one;
+            drt.offsetMin = drt.offsetMax = Vector2.zero;
+            dark.GetComponent<Image>().color = new Color(0.05f, 0.03f, 0.03f);
+            // ...and the theatre at its drawn shape (the opening stays where the credits are).
             var back = new GameObject("Theatre", typeof(RectTransform), typeof(Image));
             var brt = (RectTransform)back.transform;
             brt.SetParent(transform, false);
             brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
-            // Cover the screen, keeping the drawing's shape.
             float aspect = backdrop.rect.width / backdrop.rect.height;
-            brt.sizeDelta = aspect >= 1920f / 1080f ? new Vector2(1080f * aspect, 1080f) : new Vector2(1920f, 1920f / aspect);
+            brt.sizeDelta = new Vector2(1080f * aspect, 1080f);
             var bimg = back.GetComponent<Image>();
             bimg.sprite = backdrop;
             bimg.raycastTarget = false;
@@ -231,6 +250,7 @@ namespace Puppet.Menu
             // All of it behind the curtain panels.
             vrt.SetAsFirstSibling();
             brt.SetAsFirstSibling();
+            drt.SetAsFirstSibling();
         }
 
         static Text CreditLine(string text, int size, Color color)
@@ -326,6 +346,13 @@ namespace Puppet.Menu
         /// <summary>0 = shut (meeting in the middle), 1 = drawn fully off screen.</summary>
         void SetOpen(float open, float swayDeg = 0f)
         {
+            // The canvas can be wider than 1920 (wide screens): panels and their travel follow it.
+            var crt = (RectTransform)transform;
+            if (crt.rect.width > 1f && Mathf.Abs(crt.rect.width * 0.5f - halfW) > 1f)
+            {
+                halfW = crt.rect.width * 0.5f;
+                left.sizeDelta = right.sizeDelta = new Vector2(halfW + 60f, Mathf.Max(crt.rect.height, 1080f) * 1.1f);
+            }
             float x = Mathf.Lerp(0f, halfW + 80f, open);
             left.anchoredPosition = new Vector2(-x, 0f);
             right.anchoredPosition = new Vector2(x, 0f);

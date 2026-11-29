@@ -102,7 +102,7 @@ namespace Puppet.Apartment
         [Tooltip("The theatre the card and credits play in (Art/UI/Menu/UI_MenuBackdrop: arched proscenium, red curtains). Empty = a dark stage, no credits.")]
         public Sprite creditsBackdrop;
         [Tooltip("Rolled up after the card, in this order.")]
-        public string[] credits = { "Ashworth", "team EG2F", "Deniz", "Ege", "Efe" };
+        public string[] credits = { "Unstrung", "team EG2F", "Deniz", "Ege", "Efe" };
         [Tooltip("Out of the broken cage he steps this far (negative = back to the left, into the light, clear of the cage that drops on the hand).")]
         public float stepOut = -2.6f;
         const float CageBottomPx = 855f, CageCentrePx = 234f; // on the HandCage drawings

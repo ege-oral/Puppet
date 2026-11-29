@@ -232,8 +232,10 @@ namespace Puppet.Prototype
                 // A whole word shows at once: centre it (off to the left), not trailing to the right over Edmund.
                 if (wordLayout)
                     target = new Vector2(wordCenterX - rowCenter.x + (i - (game.Balloons.Count - 1) * 0.5f) * spacing, 0f);
-                if (b != null && b.mash && MashCentre(out float mx))
-                    target = new Vector2(mx + (i - 0.5f) * spacing, 0f);
+                if (b != null && b.mash)
+                    target = MashCentre(out float mx)
+                        ? new Vector2(mx + (i - 0.5f) * spacing, 0f)
+                        : new Vector2(-rowCenter.x + (i - 0.5f) * spacing, 0f); // centred on screen
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 

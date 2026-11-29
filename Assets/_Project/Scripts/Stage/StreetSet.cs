@@ -131,11 +131,38 @@ namespace Puppet.Apartment
         /// <summary>Hide a pair's box placeholder and draw the scissors drawing over it, tinted <paramref name="metal"/>.</summary>
         public static void DrawScissors(Transform s, Sprite grey, Color metal)
         {
-            if (s.Find("Art") != null) return;
-            foreach (Transform c in s) Hide(c);
-            var art = InkArt.Add("Art", s, grey, new Vector3(0f, 0.02f, -0.02f), -26, metal);
-            art.transform.localRotation = Quaternion.Euler(0f, 0f, ScissorsArtAngle);
-            art.transform.localScale = Vector3.one * (0.85f / grey.bounds.size.x); // blade tip to ring ~0.85 (x0.8 pair scale)
+            var art = s.Find("Art")?.GetComponent<SpriteRenderer>();
+            if (art == null)
+            {
+                foreach (Transform c in s) Hide(c);
+                art = InkArt.Add("Art", s, grey, new Vector3(0f, 0.02f, -0.02f), -26, metal);
+                art.transform.localRotation = Quaternion.Euler(0f, 0f, ScissorsArtAngle);
+                art.transform.localScale = Vector3.one * (0.85f / grey.bounds.size.x); // blade tip to ring ~0.85 (x0.8 pair scale)
+            }
+            MakePop(s, art);
+        }
+
+        /// <summary>
+        /// Make a drawn pair read against busy, warm backgrounds without changing its metal: a thick ink
+        /// outline (the same drawing, dark, nudged out in 8 directions behind it) and a soft warm glow.
+        /// </summary>
+        static void MakePop(Transform s, SpriteRenderer art)
+        {
+            if (s.Find("Pop") != null) return;
+            var pop = new GameObject("Pop").transform;
+            pop.SetParent(s, false);
+            const float w = 0.022f; // outline thickness (pair space)
+            for (int i = 0; i < 8; i++)
+            {
+                float ang = i * Mathf.PI / 4f;
+                var o = InkArt.Add("Outline", pop, art.sprite, art.transform.localPosition + new Vector3(Mathf.Cos(ang) * w, Mathf.Sin(ang) * w, 0.004f),
+                    art.sortingOrder - 1, InkArt.Ink);
+                o.transform.localRotation = art.transform.localRotation;
+                o.transform.localScale = art.transform.localScale;
+            }
+            var glow = InkArt.Add("Glow", pop, InkArt.Glow(), art.transform.localPosition + new Vector3(0f, 0f, 0.008f), art.sortingOrder - 2,
+                new Color(1f, 0.95f, 0.8f, 0.9f));
+            glow.transform.localScale = Vector3.one * 1.45f;
         }
 
         static bool Hide(Transform t)

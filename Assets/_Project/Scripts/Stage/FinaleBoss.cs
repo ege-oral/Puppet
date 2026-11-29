@@ -369,7 +369,7 @@ namespace Puppet.Apartment
             if (routine != null) routine.externalTask = true; // the keyboard slides up, as for any letters
             if (stageCam != null) stageCam.FrameTask(new Vector3(x, 0f, 0f)); // framed like any task: he stays above the keyboard
             var view = FindFirstObjectByType<BalloonView>();
-            if (view != null) view.mashBeside = walker.transform; // the letters stand beside the cage, not over it
+            if (view != null) view.mashBeside = null; // centred on screen (beside him they ran off the right edge)
             game.RunMash(a, b, escapePresses, escapeDrain, () => done = true);
 
             while (!done && Current == Phase.Run)
