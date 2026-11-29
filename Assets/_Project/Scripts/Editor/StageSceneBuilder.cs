@@ -399,6 +399,7 @@ namespace Puppet.PrototypeEditor
             duel.finale = finale;
             duel.finaleSet = finaleSet;
             duel.performance = perform;
+            duel.endCard = LoadSprite("Assets/_Game/Art/UI/UI_ToBeContinued.png");
             duel.bellows = bellows;
             duel.bubble = bubble;
 

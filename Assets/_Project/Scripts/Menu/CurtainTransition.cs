@@ -40,6 +40,111 @@ namespace Puppet.Menu
             return c;
         }
 
+        /// <summary>
+        /// The final curtain: the same velvet swings shut over the stage. If a <paramref name="card"/>
+        /// is given, the stage goes dark behind it and the curtains draw open again onto that card
+        /// (e.g. "To Be Continued") hanging on its rope. After <paramref name="holdSeconds"/>, any key
+        /// loads <paramref name="thenScene"/> (empty or not in Build Settings = stay).
+        /// </summary>
+        public static CurtainTransition Close(Sprite leftArt, Sprite rightArt, float holdSeconds = 3f, string thenScene = null,
+            System.Action onClosed = null, Sprite card = null)
+        {
+            var c = new GameObject("Final Curtain").AddComponent<CurtainTransition>();
+            c.leftCurtain = leftArt;
+            c.rightCurtain = rightArt;
+            c.closeSeconds = 1.6f; // slower than the opening: the show is over
+            c.Build();
+            c.StartCoroutine(c.RunClose(holdSeconds, thenScene, onClosed, card));
+            return c;
+        }
+
+        RectTransform cardRt;
+
+        IEnumerator RunClose(float holdSeconds, string thenScene, System.Action onClosed, Sprite card)
+        {
+            for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / closeSeconds)
+            {
+                SetOpen(1f - EaseInOut(t), Mathf.Sin(t * Mathf.PI) * 1.5f);
+                yield return null;
+            }
+            SetOpen(0f);
+            onClosed?.Invoke();
+
+            if (card != null)
+            {
+                // Behind the shut curtains: a dark stage and the card hanging from the fly space.
+                BuildCard(card);
+                yield return new WaitForSecondsRealtime(pauseSeconds + 0.4f);
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / openSeconds)
+                {
+                    SetOpen(EaseInOut(t), Mathf.Sin(t * Mathf.PI) * 2.5f);
+                    SwayCard();
+                    yield return null;
+                }
+                SetOpen(1f);
+            }
+
+            for (float t = 0f; t < holdSeconds; t += Time.unscaledDeltaTime) { SwayCard(); yield return null; }
+            if (string.IsNullOrEmpty(thenScene) || !Application.CanStreamedLevelBeLoaded(thenScene))
+            {
+                while (true) { SwayCard(); yield return null; } // stay on it
+            }
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            while (kb == null || !kb.anyKey.wasPressedThisFrame)
+            {
+                SwayCard();
+                yield return null;
+                kb = UnityEngine.InputSystem.Keyboard.current;
+            }
+            SceneManager.LoadScene(thenScene);
+        }
+
+        void BuildCard(Sprite card)
+        {
+            var back = new GameObject("Dark Stage", typeof(RectTransform), typeof(Image));
+            var brt = (RectTransform)back.transform;
+            brt.SetParent(transform, false);
+            brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one;
+            brt.offsetMin = brt.offsetMax = Vector2.zero;
+            var bimg = back.GetComponent<Image>();
+            bimg.color = new Color(0.03f, 0.02f, 0.03f);
+            // A warm spotlight on the card.
+            var spot = new GameObject("Spotlight", typeof(RectTransform), typeof(Image));
+            var srt = (RectTransform)spot.transform;
+            srt.SetParent(brt, false);
+            srt.sizeDelta = new Vector2(1500f, 1000f);
+            srt.anchoredPosition = new Vector2(0f, 20f);
+            var simg = spot.GetComponent<Image>();
+            simg.sprite = InkArt.Glow();
+            simg.color = new Color(InkArt.Brass.r, InkArt.Brass.g, InkArt.Brass.b, 0.3f);
+            simg.raycastTarget = false;
+
+            // The card's rope leaves the top of the drawing: hang it from the top of the screen.
+            var go = new GameObject("Card", typeof(RectTransform), typeof(Image));
+            cardRt = (RectTransform)go.transform;
+            cardRt.SetParent(transform, false);
+            cardRt.anchorMin = cardRt.anchorMax = new Vector2(0.5f, 1f);
+            cardRt.pivot = new Vector2(0.5f, 1f); // swings from the rope
+            float w = 1300f;
+            cardRt.sizeDelta = new Vector2(w, w * card.rect.height / card.rect.width);
+            cardRt.anchoredPosition = new Vector2(0f, 60f);
+            var img = go.GetComponent<Image>();
+            img.sprite = card;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            // Both go behind the curtain panels.
+            cardRt.SetAsFirstSibling();
+            brt.SetAsFirstSibling();
+        }
+
+        void SwayCard()
+        {
+            if (cardRt == null) return;
+            float now = Time.unscaledTime;
+            cardRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * 1.5f);
+            cardRt.anchoredPosition = new Vector2(0f, 60f + Mathf.Sin(now * 1.3f) * 6f);
+        }
+
         void Build()
         {
             var canvas = gameObject.AddComponent<Canvas>();

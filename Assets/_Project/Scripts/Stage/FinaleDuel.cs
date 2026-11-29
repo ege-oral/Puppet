@@ -63,6 +63,18 @@ namespace Puppet.Apartment
         [Tooltip("At the door he thinks he's free... then the cage comes down over him and stays; he plays his way out.")]
         public bool trapInside = true;
         public string freeLine = "Free...?";
+
+        [Header("Ending: a happy salute, then the curtain closes (like the main menu's)")]
+        [Tooltip("Curtain panels (same art as the main menu's). Empty = the placeholder velvet.")]
+        public Sprite curtainLeft, curtainRight;
+        [Tooltip("Seconds he holds the salute before the curtains start to close.")]
+        public float saluteHold = 0.6f;
+        [Tooltip("Seconds the closed curtain holds before a key press goes back to the menu.")]
+        public float curtainHoldSeconds = 3f;
+        [Tooltip("Scene a key press loads once the curtain has closed. Empty = stay on the closed curtain.")]
+        public string menuScene = "MainMenu";
+        [Tooltip("Card the curtains reopen onto after the salute (Art/UI/UI_ToBeContinued). Empty = the curtains stay shut.")]
+        public Sprite endCard;
         [Tooltip("Out of the broken cage he steps this far (negative = back to the left, into the light, clear of the cage that drops on the hand).")]
         public float stepOut = -2.6f;
         const float CageBottomPx = 855f, CageCentrePx = 234f; // on the HandCage drawings
@@ -273,17 +285,26 @@ namespace Puppet.Apartment
             big = null;
 
             edmund.SetFace("Happy");
-            if (CageMode && trapInside)
-            {
-                // Free: a bow to the house.
-                yield return new WaitForSeconds(0.4f);
-                edmund.PlayAction("BOW");
-                yield return new WaitForSeconds(1.4f);
-            }
-            walker.holdAtX = null;
-            walker.inputEnabled = true;
             Current = State.Done;
             Phase2Done?.Invoke();
+            yield return CurtainCall();
+        }
+
+        // Free: he turns to the house with a big happy face, snaps a salute, and the curtains
+        // swing shut on him (the same velvet that opened the show from the main menu).
+        IEnumerator CurtainCall()
+        {
+            walker.inputEnabled = false;
+            walker.holdAtX = walker.transform.position.x;
+            yield return new WaitForSeconds(0.4f);
+            // To attention, hand to his brow, held until the curtains have met (closing takes 1.6 s).
+            edmund.PlayAction("OBEY", 0.6f + saluteHold + 1.6f + 1.2f);
+            edmund.SetFace("Happy");                  // (OBEY's own face is a glum one: not tonight)
+            sfx.PlayOneShot(snap, 0.4f);              // heel click
+            yield return new WaitForSeconds(0.6f + saluteHold); // the hand is up at his brow
+            Puppet.Menu.CurtainTransition.Close(curtainLeft, curtainRight, curtainHoldSeconds, menuScene, card: endCard);
+            yield return new WaitForSeconds(0.9f);
+            edmund.SetFace("Happy");
         }
 
 
@@ -297,7 +318,7 @@ namespace Puppet.Apartment
             if (performance.Playing) performance.DevStop();
             bellows.End();
             bellows.beatsPerStroke = baseStroke;
-            if (big == null) { Current = State.Done; walker.holdAtX = null; walker.inputEnabled = true; Phase2Done?.Invoke(); return; }
+            if (big == null) { Current = State.Done; Phase2Done?.Invoke(); StartCoroutine(CurtainCall()); return; }
             while (strings.Count < StringColors.Length) StartCoroutine(TieString(StringColors[strings.Count]));
             if (CageMode) { cageState = cageStates.Length - 1; big.sprite = cageStates[cageState]; }
             StartCoroutine(Won());

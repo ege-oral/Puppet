@@ -44354,7 +44354,7 @@ Sprite:
       height: 123.84776
     textureRectOffset: {x: 2.0761204, y: 2.0761204}
     atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
+    settingsRaw: 3136
     uvTransform: {x: 100, y: 64, z: 100, w: 64}
     downscaleMultiplier: 1
   m_AtlasRD:
@@ -46282,6 +46282,12 @@ MonoBehaviour:
   cageTrapBottom: 0.05
   trapInside: 1
   freeLine: Free...?
+  curtainLeft: {fileID: 0}
+  curtainRight: {fileID: 0}
+  saluteHold: 0.6
+  curtainHoldSeconds: 3
+  menuScene: MainMenu
+  endCard: {fileID: 21300000, guid: c87952b82a08d4d3c8bf8df66ef22359, type: 3}
   stepOut: -2.6
 --- !u!4 &1714739294
 Transform:

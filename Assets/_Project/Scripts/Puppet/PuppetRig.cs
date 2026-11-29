@@ -139,7 +139,10 @@ namespace Puppet.Prototype
 
         /// <summary>Act out a command word (OBEY, NOD, SMILE, BOW, SIT, QUIET, STAY, DANCE, JUMP...).
         /// Overrides the key-driven pose for its duration. Returns how long it takes (seconds).</summary>
-        public float PlayAction(string word)
+        public float PlayAction(string word) => PlayAction(word, 0f);
+
+        /// <summary>Same, stretched to <paramref name="seconds"/> (0 = its usual length): a longer hold of the pose.</summary>
+        public float PlayAction(string word, float seconds)
         {
             action = (word ?? "").Trim().ToUpperInvariant();
             actionT = 0f;
@@ -148,6 +151,7 @@ namespace Puppet.Prototype
                 "OBEY" => 1.5f, "NOD" => 1.4f, "SMILE" => 1.5f, "BOW" => 1.9f, "SIT" => 2.1f,
                 "QUIET" => 1.7f, "STAY" => 1.7f, "DANCE" => 2.6f, "JUMP" => 1.4f, _ => 1.2f,
             };
+            if (seconds > 0f) actionDur = seconds;
             string face = action switch
             {
                 "OBEY" or "STAY" => "Sad", "SMILE" => "Laughing", "QUIET" => "Worried", "DANCE" => "Happy",
