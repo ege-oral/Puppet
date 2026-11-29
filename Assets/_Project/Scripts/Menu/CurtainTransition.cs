@@ -47,18 +47,33 @@ namespace Puppet.Menu
         /// loads <paramref name="thenScene"/> (empty or not in Build Settings = stay).
         /// </summary>
         public static CurtainTransition Close(Sprite leftArt, Sprite rightArt, float holdSeconds = 3f, string thenScene = null,
-            System.Action onClosed = null, Sprite card = null)
+            System.Action onClosed = null, Sprite card = null, Sprite backdrop = null, string[] credits = null)
         {
             var c = new GameObject("Final Curtain").AddComponent<CurtainTransition>();
             c.leftCurtain = leftArt;
             c.rightCurtain = rightArt;
             c.closeSeconds = 1.6f; // slower than the opening: the show is over
+            c.backdrop = backdrop;
+            c.credits = credits;
             c.Build();
             c.StartCoroutine(c.RunClose(holdSeconds, thenScene, onClosed, card));
             return c;
         }
 
         RectTransform cardRt;
+        Sprite backdrop;
+        string[] credits;
+        RectTransform scroll;     // the card + the credits, rolling up inside the arch
+        float cardBaseY = 60f, scrollEnd;
+
+        [Tooltip("Seconds on the card before the credits start rolling.")]
+        public float creditsDelay = 3f;
+        [Tooltip("Credits roll speed (canvas px per second).")]
+        public float creditsSpeed = 110f;
+
+        // The stage opening in UI_MenuBackdrop (1672 x 941), on the 1920 x 1080 canvas: inside the
+        // arch and the valance, between the tied-back curtains.
+        static readonly Vector2 OpeningCentre = new(0f, 10f), OpeningSize = new(1000f, 650f);
 
         IEnumerator RunClose(float holdSeconds, string thenScene, System.Action onClosed, Sprite card)
         {
@@ -84,6 +99,22 @@ namespace Puppet.Menu
                 SetOpen(1f);
             }
 
+            if (scroll != null && credits != null && credits.Length > 0)
+            {
+                // A few seconds on "To Be Continued", then the whole thing rolls up and the names follow.
+                for (float t = 0f; t < creditsDelay; t += Time.unscaledDeltaTime) { SwayCard(); yield return null; }
+                float y = 0f;
+                for (float v = 0f; y < scrollEnd; )
+                {
+                    v = Mathf.MoveTowards(v, creditsSpeed, creditsSpeed * Time.unscaledDeltaTime); // eases in
+                    float left = scrollEnd - y;
+                    y += Mathf.Min(v, Mathf.Max(18f, left * 1.4f)) * Time.unscaledDeltaTime;        // eases out
+                    scroll.anchoredPosition = new Vector2(0f, Mathf.Min(y, scrollEnd));
+                    SwayCard();
+                    yield return null;
+                }
+            }
+
             for (float t = 0f; t < holdSeconds; t += Time.unscaledDeltaTime) { SwayCard(); yield return null; }
             if (string.IsNullOrEmpty(thenScene) || !Application.CanStreamedLevelBeLoaded(thenScene))
             {
@@ -101,6 +132,7 @@ namespace Puppet.Menu
 
         void BuildCard(Sprite card)
         {
+            if (backdrop != null) { BuildFramed(card); return; }
             var back = new GameObject("Dark Stage", typeof(RectTransform), typeof(Image));
             var brt = (RectTransform)back.transform;
             brt.SetParent(transform, false);
@@ -137,12 +169,94 @@ namespace Puppet.Menu
             brt.SetAsFirstSibling();
         }
 
+        // The theatre from the main menu (arched proscenium, red curtains tied back both sides); the card
+        // hangs in its opening and the credits wait below it, all inside a mask so they roll up behind
+        // the valance and vanish under the stage floor's edge.
+        void BuildFramed(Sprite card)
+        {
+            var back = new GameObject("Theatre", typeof(RectTransform), typeof(Image));
+            var brt = (RectTransform)back.transform;
+            brt.SetParent(transform, false);
+            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
+            // Cover the screen, keeping the drawing's shape.
+            float aspect = backdrop.rect.width / backdrop.rect.height;
+            brt.sizeDelta = aspect >= 1920f / 1080f ? new Vector2(1080f * aspect, 1080f) : new Vector2(1920f, 1920f / aspect);
+            var bimg = back.GetComponent<Image>();
+            bimg.sprite = backdrop;
+            bimg.raycastTarget = false;
+
+            var view = new GameObject("Opening", typeof(RectTransform), typeof(RectMask2D));
+            var vrt = (RectTransform)view.transform;
+            vrt.SetParent(transform, false);
+            vrt.anchoredPosition = OpeningCentre;
+            vrt.sizeDelta = OpeningSize;
+
+            scroll = new GameObject("Roll", typeof(RectTransform)).GetComponent<RectTransform>();
+            scroll.SetParent(vrt, false);
+            scroll.anchorMin = scroll.anchorMax = new Vector2(0.5f, 1f);
+            scroll.pivot = new Vector2(0.5f, 1f);
+            scroll.sizeDelta = Vector2.zero;
+
+            // The card hangs from above the valance (its rope runs up out of the opening).
+            var go = new GameObject("Card", typeof(RectTransform), typeof(Image));
+            cardRt = (RectTransform)go.transform;
+            cardRt.SetParent(scroll, false);
+            cardRt.anchorMin = cardRt.anchorMax = new Vector2(0.5f, 1f);
+            cardRt.pivot = new Vector2(0.5f, 1f);
+            float w = OpeningSize.x * 0.92f, h = w * card.rect.height / card.rect.width;
+            cardRt.sizeDelta = new Vector2(w, h);
+            cardBaseY = 40f;
+            cardRt.anchoredPosition = new Vector2(0f, cardBaseY);
+            var img = go.GetComponent<Image>();
+            img.sprite = card;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+
+            // The names, in order, below the card (out of sight until the roll).
+            float y = -(h - cardBaseY) - OpeningSize.y * 0.55f;
+            float lastCentre = y;
+            for (int i = 0; credits != null && i < credits.Length; i++)
+            {
+                bool head = i < 2; // the town and the team head the bill; then the cast
+                int size = i == 0 ? 120 : i == 1 ? 72 : 92;
+                var line = CreditLine(credits[i], size, i == 0 ? InkArt.Brass : new Color(0.97f, 0.9f, 0.78f));
+                line.rectTransform.SetParent(scroll, false);
+                line.rectTransform.anchoredPosition = new Vector2(0f, y);
+                lastCentre = y;
+                y -= head ? (i == 0 ? 150f : 190f) : 140f;
+            }
+            // Roll until the last name sits in the middle of the opening.
+            scrollEnd = -lastCentre - OpeningSize.y * 0.5f;
+
+            // All of it behind the curtain panels.
+            vrt.SetAsFirstSibling();
+            brt.SetAsFirstSibling();
+        }
+
+        static Text CreditLine(string text, int size, Color color)
+        {
+            var t = new GameObject("Credit " + text, typeof(RectTransform)).AddComponent<Text>();
+            t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            t.rectTransform.sizeDelta = new Vector2(1000f, size * 1.6f);
+            t.font = Puppet.Prototype.GameFont.Font;
+            t.fontSize = size;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.color = color;
+            t.text = text;
+            t.raycastTarget = false;
+            var outline = t.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(InkArt.Ink.r, InkArt.Ink.g, InkArt.Ink.b, 0.9f);
+            outline.effectDistance = new Vector2(3f, -3f);
+            return t;
+        }
+
         void SwayCard()
         {
             if (cardRt == null) return;
             float now = Time.unscaledTime;
             cardRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * 1.5f);
-            cardRt.anchoredPosition = new Vector2(0f, 60f + Mathf.Sin(now * 1.3f) * 6f);
+            cardRt.anchoredPosition = new Vector2(0f, cardBaseY + Mathf.Sin(now * 1.3f) * 6f);
         }
 
         void Build()

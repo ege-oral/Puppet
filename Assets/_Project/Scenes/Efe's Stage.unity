@@ -51622,6 +51622,7 @@ MonoBehaviour:
   curtainHoldSeconds: 3
   menuScene: MainMenu
   endCard: {fileID: 21300000, guid: c87952b82a08d4d3c8bf8df66ef22359, type: 3}
+  creditsBackdrop: {fileID: 21300000, guid: fa90709ab84784c1cb3157e2d9ae80d2, type: 3}
   stepOut: -2.6
 --- !u!4 &1714739294
 Transform:

@@ -190,6 +190,7 @@ namespace Puppet.Prototype
             lastPhase = phaseNow;
             int heldOrder = 0;
             if (game.CurrentTask != null) wordLayout = game.CurrentTask.allAtOnce;
+            if (game.Mashing) wordLayout = true; // the pair sits centred, like a word
 
             for (int i = 0; i < slots.Count; i++)
             {
@@ -222,12 +223,17 @@ namespace Puppet.Prototype
                 // A held cap that's to be let go of turns back to cream: "lift this finger".
                 bool releaseCue = b != null && b.releaseNow && state == BalloonState.Held;
                 bool pressedArt = state is BalloonState.Held or BalloonState.Released && !releaseCue;
+                // Mash letter: flashes its pressed (red) art on every press that counts.
+                bool mashHit = b != null && b.mash && Time.unscaledTime - b.mashHitTime < 0.12f;
+                if (mashHit) pressedArt = true;
                 if (b != null) SetArt(s, b.key, pressedArt);
 
                 Vector2 target = new((i - game.LayoutIndex) * spacing, 0f);
                 // A whole word shows at once: centre it (off to the left), not trailing to the right over Edmund.
                 if (wordLayout)
                     target = new Vector2(wordCenterX - rowCenter.x + (i - (game.Balloons.Count - 1) * 0.5f) * spacing, 0f);
+                if (b != null && b.mash && MashCentre(out float mx))
+                    target = new Vector2(mx + (i - 0.5f) * spacing, 0f);
                 if (!s.placed) { s.pos = target; s.placed = true; }
                 s.pos = Vector2.Lerp(s.pos, target, 1f - Mathf.Exp(-14f * Time.deltaTime));
 
@@ -240,6 +246,18 @@ namespace Puppet.Prototype
                 {
                     case BalloonState.Inflating:
                     {
+                        if (b.mash)
+                        {
+                            // Mash: the one to press next bobs up, the other waits; a press squashes it.
+                            int idx = i;
+                            bool next = game.MashNext < 0 || game.MashNext == idx;
+                            float since = Time.unscaledTime - b.mashHitTime;
+                            float squash = since < 0.15f ? 1f - since / 0.15f : 0f;
+                            scale = (next ? 1.08f : 0.92f) + Mathf.Sin(Time.time * 9f + i) * 0.03f - 0.12f * squash;
+                            rot = Mathf.Sin(Time.time * 14f + i * 2f) * (next ? 4f : 1.5f);
+                            if (next) WaitingHint(b);
+                            break;
+                        }
                         if (b.patient)
                         {
                             // Onboarding: no timer. It just bobs and waits for you.
@@ -365,9 +383,12 @@ namespace Puppet.Prototype
                 // Cursed = a cross over the cap instead of words.
                 s.cross.gameObject.SetActive(cursed && state is BalloonState.Inflating or BalloonState.Resisted);
                 // Double-press = two dots under the cap; one lights per press.
-                bool showPips = b != null && b.doubleTap && state == BalloonState.Inflating;
+                bool mashPips = b != null && b.mash && state == BalloonState.Inflating;
+                bool showPips = b != null && (b.doubleTap || b.mash) && state == BalloonState.Inflating;
                 s.pips.gameObject.SetActive(showPips);
-                if (showPips)
+                if (mashPips) MashDots(s, i);
+                else if (showPips && s.pipDots[2].gameObject.activeSelf) ResetDots(s);
+                if (!mashPips && showPips)
                     for (int d = 0; d < s.pipDots.Length; d++)
                     {
                         var off = new Color(Cream.r, Cream.g, Cream.b, 0.45f);
@@ -418,6 +439,61 @@ namespace Puppet.Prototype
             }
 
             UpdateHud(balloons, beat, beatPulse);
+        }
+
+        const int MaxMashDots = 8;
+
+        /// <summary>A mash pair stands beside this (e.g. Edmund, caged), not over him. Null: centred.</summary>
+        [System.NonSerialized] public Transform mashBeside;
+        [Tooltip("Mash pair: how far right of mashBeside its centre sits (canvas px).")]
+        public float mashSideOffset = 330f;
+
+        // The mash pair's centre in the row's space: just right of mashBeside on screen.
+        bool MashCentre(out float x)
+        {
+            x = 0f;
+            if (mashBeside == null || rowRoot == null) return false;
+            var canvas = rowRoot.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            var view = cam != null ? cam : Camera.main;
+            if (view == null) return false;
+            var screen = view.WorldToScreenPoint(mashBeside.position);
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rowRoot, screen, cam, out var local)) return false;
+            x = local.x + mashSideOffset;
+            return true;
+        }
+
+        // A mash pair's count as the gold dots, half the row under each cap (left cap: the first half).
+        void MashDots(Slot s, int capIndex)
+        {
+            int perCap = Mathf.Clamp(Mathf.CeilToInt(game.MashNeeded * 0.5f), 1, MaxMashDots);
+            // Small enough that each cap's row stays under its own cap.
+            float gap = capWidth * 0.75f / Mathf.Max(1, perCap), pip = Mathf.Min(capWidth * 0.12f, gap * 0.8f);
+            float lit = game.MashProgress * 0.5f; // they alternate: each cap's row fills with half the presses
+            var off = new Color(Cream.r, Cream.g, Cream.b, 0.45f);
+            for (int d = 0; d < s.pipDots.Length; d++)
+            {
+                var dot = s.pipDots[d];
+                bool on = d < perCap;
+                if (dot.gameObject.activeSelf != on) dot.gameObject.SetActive(on);
+                if (!on) continue;
+                dot.rectTransform.sizeDelta = new Vector2(pip, pip);
+                dot.rectTransform.anchoredPosition = new Vector2((d - (perCap - 1) * 0.5f) * gap, 0f);
+                dot.color = Color.Lerp(off, Gold, Mathf.Clamp01(lit - d));
+            }
+        }
+
+        // Back to the double-press pair (after a mash used the whole row).
+        void ResetDots(Slot s)
+        {
+            float pip = capWidth * 0.16f;
+            for (int d = 0; d < s.pipDots.Length; d++)
+            {
+                var dot = s.pipDots[d];
+                dot.gameObject.SetActive(d < 2);
+                dot.rectTransform.sizeDelta = new Vector2(pip, pip);
+                if (d < 2) dot.rectTransform.anchoredPosition = new Vector2((d == 0 ? -1f : 1f) * pip * 0.85f, 0f);
+            }
         }
 
         void SetArt(Slot s, Key key, bool pressed)
@@ -660,16 +736,18 @@ namespace Puppet.Prototype
             s.cross.gameObject.SetActive(false);
 
             // Double-press mark: two dots either side of the string, just under the cap.
+            // (A mash letter uses more of them, in a row: see MashDots.)
             float pip = capWidth * 0.16f;
             s.pips = NewRect("DoublePress", s.root);
             s.pips.anchoredPosition = new Vector2(0f, -capH * 0.5f - pip * 0.9f);
-            s.pipDots = new Image[2];
-            for (int d = 0; d < 2; d++)
+            s.pipDots = new Image[MaxMashDots];
+            for (int d = 0; d < MaxMashDots; d++)
             {
                 var dot = NewImage("Dot", s.pips, Cream);
                 dot.sprite = circle;
                 dot.rectTransform.sizeDelta = new Vector2(pip, pip);
                 dot.rectTransform.anchoredPosition = new Vector2((d == 0 ? -1f : 1f) * pip * 0.85f, 0f);
+                dot.gameObject.SetActive(d < 2);
                 s.pipDots[d] = dot;
             }
             s.pips.gameObject.SetActive(false);

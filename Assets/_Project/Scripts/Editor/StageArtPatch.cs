@@ -83,6 +83,7 @@ namespace Puppet.PrototypeEditor
             {
                 duel.cageStates = new[] { C("HandCage_0"), C("HandCage_1"), C("HandCage_2"), C("HandCage_3") };
                 duel.cageAlone = C("Cage");
+                duel.creditsBackdrop = AssetDatabase.LoadAllAssetsAtPath("Assets/_Game/Art/UI/Menu/UI_MenuBackdrop.png").OfType<Sprite>().FirstOrDefault();
                 duel.cageWaitSide = 1.6f; // beside him, fully in frame
                 duel.stepOut = -2.6f; // out of the cage to the left, into the light
                 EditorUtility.SetDirty(duel);

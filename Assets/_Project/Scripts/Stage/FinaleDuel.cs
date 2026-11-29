@@ -99,6 +99,10 @@ namespace Puppet.Apartment
         public string menuScene = "MainMenu";
         [Tooltip("Card the curtains reopen onto after the salute (Art/UI/UI_ToBeContinued). Empty = the curtains stay shut.")]
         public Sprite endCard;
+        [Tooltip("The theatre the card and credits play in (Art/UI/Menu/UI_MenuBackdrop: arched proscenium, red curtains). Empty = a dark stage, no credits.")]
+        public Sprite creditsBackdrop;
+        [Tooltip("Rolled up after the card, in this order.")]
+        public string[] credits = { "Ashworth", "team EG2F", "Deniz", "Ege", "Efe" };
         [Tooltip("Out of the broken cage he steps this far (negative = back to the left, into the light, clear of the cage that drops on the hand).")]
         public float stepOut = -2.6f;
         const float CageBottomPx = 855f, CageCentrePx = 234f; // on the HandCage drawings
@@ -410,7 +414,7 @@ namespace Puppet.Apartment
             var art = DoorArt();
             if (art == null) return finaleSet != null && finaleSet.EndDoor != null ? finaleSet.EndDoor.position.x : walker.transform.position.x;
             var b = art.bounds;
-            float mid = b.min.x + b.size.x * (69f + 955f) * 0.5f / 1024f;
+            float mid = b.min.x + b.size.x * (122f + 901f) * 0.5f / 1024f;
             return OnPlane(new Vector3(mid, 0.5f, art.transform.position.z), walker.transform.position.z).x;
         }
 
@@ -421,9 +425,9 @@ namespace Puppet.Apartment
             var art = DoorArt();
             if (art == null || sign != null) return;
             var b = art.bounds;
-            float top = b.max.y - b.size.y * (39f / 1536f); // the door drawing's opaque top
+            float top = b.max.y - b.size.y * (117f / 1536f); // the door drawing's opaque top
             sign = new GameObject("Exit Sign").transform;
-            sign.position = new Vector3(b.min.x + b.size.x * 0.5f * (69f + 955f) / 1024f, top + 0.42f, art.transform.position.z - 0.2f);
+            sign.position = new Vector3(b.min.x + b.size.x * 0.5f * (122f + 901f) / 1024f, top + 0.42f, art.transform.position.z - 0.2f);
             var cream = new Color(0.97f, 0.9f, 0.78f);
             var ink = new Color(0.16f, 0.11f, 0.09f);
             InkArt.Add("Plaque", sign, InkArt.Blob(1.75f, 0.58f, cream, 0.05f), Vector3.zero, 40);
@@ -536,7 +540,8 @@ namespace Puppet.Apartment
             edmund.SetFace("Happy");                  // (OBEY's own face is a glum one: not tonight)
             sfx.PlayOneShot(snap, 0.4f);              // heel click
             yield return new WaitForSeconds(0.6f + saluteHold); // the hand is up at his brow
-            Puppet.Menu.CurtainTransition.Close(curtainLeft, curtainRight, curtainHoldSeconds, menuScene, card: endCard);
+            Puppet.Menu.CurtainTransition.Close(curtainLeft, curtainRight, curtainHoldSeconds, menuScene, card: endCard,
+                backdrop: creditsBackdrop, credits: credits);
             yield return new WaitForSeconds(0.9f);
             edmund.SetFace("Happy");
         }

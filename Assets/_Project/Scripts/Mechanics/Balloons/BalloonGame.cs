@@ -32,6 +32,10 @@ namespace Puppet.Prototype
         public int taps;
         /// <summary>Real time of the first tap (for <see cref="BalloonGame.doubleTapWindow"/>).</summary>
         public float tapTime;
+        /// <summary>Mash letter (break out of a cage): pressed over and over, in turn with its neighbour.</summary>
+        public bool mash;
+        /// <summary>Mash letter: real time of its last counted press (the cap flashes its pressed art).</summary>
+        public float mashHitTime = -9f;
 
         /// <summary>0..1 how inflated (1 = about to pop).</summary>
         public float Progress(double beat) =>
@@ -535,6 +539,7 @@ namespace Puppet.Prototype
             var kb = kbNow = Keyboard.current;
             if (kb == null) return;
             TrackPresses();
+            if (Mashing) { TickMash(); return; }
 
             if (restartOnEnter && Pressed(Key.Enter))
             {
@@ -938,6 +943,80 @@ namespace Puppet.Prototype
             {
                 CurrentPhase = Phase.Success;
             }
+        }
+
+        // ---------- Mash: two neighbouring letters, pressed in turn, fast (breaking out of a cage) ----------
+
+        /// <summary>A mash round is running (the usual letters are paused).</summary>
+        public bool Mashing { get; private set; }
+        /// <summary>Counted presses so far (drains when the player stops).</summary>
+        public float MashProgress { get; private set; }
+        public int MashNeeded { get; private set; }
+        /// <summary>Which of the two letters counts next (-1: either, to start).</summary>
+        public int MashNext { get; private set; } = -1;
+        /// <summary>A press that counted (for the keyboard / cage feedback).</summary>
+        public event Action<Balloon> MashPressed;
+        Action mashDone;
+        float mashDrain;
+
+        /// <summary>
+        /// Two letter caps the player presses in turn, quickly, <paramref name="presses"/> times; stopping
+        /// lets the count drain. Same caps, keys and sounds as every other letter. Done: both fly off.
+        /// </summary>
+        public void RunMash(Key a, Key b, int presses, float drainPerSecond, Action done)
+        {
+            task = null;
+            Lesson = 0;
+            pendingNewSequence = pendingFreshTask = false;
+            SequenceNumber++;
+            balloons.Clear();
+            steps.Clear();
+            foreach (var k in new[] { a, b })
+                balloons.Add(new Balloon { key = k, originalKey = k, state = BalloonState.Inflating, patient = true, mash = true });
+            LayoutIndex = 0;
+            MashNeeded = Mathf.Max(2, presses);
+            MashProgress = 0f;
+            MashNext = -1;
+            mashDrain = drainPerSecond;
+            mashDone = done;
+            Mashing = true;
+            shownAt = Time.unscaledTime;
+            foreach (var bl in balloons) BalloonSpawned?.Invoke(bl);
+        }
+
+        /// <summary>Stop a mash round without finishing it (the caps just go).</summary>
+        public void CancelMash()
+        {
+            if (!Mashing) return;
+            Mashing = false;
+            mashDone = null;
+            foreach (var bl in balloons) bl.state = BalloonState.Hidden;
+        }
+
+        void TickMash()
+        {
+            for (int i = 0; i < balloons.Count && i < 2; i++)
+            {
+                var bl = balloons[i];
+                if (!Pressed(bl.key)) continue;
+                if (MashNext >= 0 && i != MashNext) continue; // the same key twice doesn't count
+                MashProgress += 1f;
+                MashNext = 1 - i;
+                bl.mashHitTime = Time.unscaledTime;
+                sfx.pitch = Mathf.Lerp(0.9f, 1.35f, MashProgress / MashNeeded);
+                sfx.PlayOneShot(grabClip, 0.4f);
+                MashPressed?.Invoke(bl);
+            }
+            MashProgress = Mathf.Max(0f, MashProgress - mashDrain * Time.deltaTime);
+            if (MashProgress < MashNeeded) return;
+
+            // Out: both caps fly off like a finished sequence.
+            Mashing = false;
+            foreach (var bl in balloons) bl.state = BalloonState.Released;
+            sfx.pitch = 1f;
+            var done = mashDone;
+            mashDone = null;
+            done?.Invoke();
         }
 
         // ---------- Keyboard ghosting ----------
