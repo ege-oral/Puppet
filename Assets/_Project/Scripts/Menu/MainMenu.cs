@@ -65,6 +65,13 @@ namespace Puppet.Menu
         public bool curtainOpening = true;
         [Tooltip("How far the title sways on its strings (degrees).")]
         public float titleSway = 1.5f;
+        [Header("Buttons: hover")]
+        [Tooltip("Tint of a hovered / selected button (and the music icon on it).")]
+        public Color hoverTint = new(1f, 0.84f, 0.55f);
+        [Tooltip("A hovered button looks half-pressed: this much smaller...")]
+        public float hoverScale = 0.96f;
+        [Tooltip("...and sunk this far (canvas px).")]
+        public float hoverSink = 6f;
 
         const float TitleTop = 470f; // canvas px above centre
 
@@ -131,9 +138,9 @@ namespace Puppet.Menu
             if (taglineRt != null)
                 taglineRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f - 0.7f) * titleSway * 0.8f);
 
-            // Hovered / selected button leans in a little.
-            Pop(startRt, startButton, dt);
-            Pop(musicRt, musicButton, dt);
+            // Only a hovered button looks different (warm, half-pressed); the rest are back to normal.
+            Pop(startRt, startButton, dt, Hovered(startRt), null, StartPos);
+            Pop(musicRt, musicButton, dt, Hovered(musicRt), musicIcon, MusicPos);
 
             var kb = Keyboard.current;
             if (kb == null || starting) return;
@@ -294,9 +301,9 @@ namespace Puppet.Menu
             }
 
             // Buttons, stacked under the title.
-            startButton = NewButton("Start Button", root, startLabel, new Vector2(0f, -205f), new Vector2(440f, 165f), 92, out startRt, out _);
+            startButton = NewButton("Start Button", root, startLabel, StartPos, new Vector2(440f, 165f), 92, out startRt, out _);
             startButton.onClick.AddListener(StartGame);
-            musicButton = NewButton("Music Button", root, musicOnLabel, new Vector2(0f, -375f), new Vector2(380f, 142f), 64, out musicRt, out musicText);
+            musicButton = NewButton("Music Button", root, musicOnLabel, MusicPos, new Vector2(380f, 142f), 64, out musicRt, out musicText);
             musicButton.onClick.AddListener(ToggleMusic);
             musicIcon = NewImage("Music Icon", musicRt, null, Color.white);
             var irt = musicIcon.rectTransform;
@@ -349,16 +356,26 @@ namespace Puppet.Menu
             return button;
         }
 
-        void Pop(RectTransform rt, Button b, float dt)
+        static bool Hovered(RectTransform rt)
+        {
+            var mouse = Mouse.current;
+            return rt != null && mouse != null && RectTransformUtility.RectangleContainsScreenPoint(rt, mouse.position.ReadValue(), null);
+        }
+
+        static readonly Vector2 StartPos = new(0f, -205f), MusicPos = new(0f, -375f);
+
+        void Pop(RectTransform rt, Button b, float dt, bool lit, Image icon, Vector2 home)
         {
             if (rt == null || b == null) return;
-            var es = EventSystem.current;
-            var mouse = Mouse.current;
-            bool hover = mouse != null && RectTransformUtility.RectangleContainsScreenPoint(rt, mouse.position.ReadValue(), null);
-            bool on = b.interactable && (hover || (es != null && es.currentSelectedGameObject == b.gameObject));
-            float target = on ? 1.06f : 1f;
-            float s = Mathf.MoveTowards(rt.localScale.x, target, dt * 0.8f);
+            bool on = b.interactable && lit;
+            float k = 1f - Mathf.Exp(-18f * dt);
+            float s = Mathf.Lerp(rt.localScale.x, on ? hoverScale : 1f, k);
             rt.localScale = new Vector3(s, s, 1f);
+            rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, home + (on ? new Vector2(0f, -hoverSink) : Vector2.zero), k);
+            // Warm glow on the button's drawing (and its icon), eased in and out.
+            var img = b.targetGraphic as Image;
+            if (img != null) img.color = Color.Lerp(img.color, on ? hoverTint : Color.white, 1f - Mathf.Exp(-14f * dt));
+            if (icon != null) icon.color = Color.Lerp(icon.color, on ? hoverTint : Color.white, 1f - Mathf.Exp(-14f * dt));
         }
 
         Image NewImage(string name, RectTransform parent, Sprite sprite, Color color)

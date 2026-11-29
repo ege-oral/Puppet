@@ -168,7 +168,8 @@ namespace Puppet.Apartment
 
             // Coin counter: bumps when coins land, only shown when there's something to show.
             coinBump = Mathf.MoveTowards(coinBump, 0f, Time.deltaTime * 3f);
-            coinHud.gameObject.SetActive(Wallet.Coins > 0 || onStreet);
+            // (Not on the finale stage: no money there, just the fight.)
+            coinHud.gameObject.SetActive((Wallet.Coins > 0 || onStreet) && !(walker.set is FinaleSet));
             coinHud.localScale = Vector3.one * (1f + coinBump * 0.25f);
             coinText.text = coinGoal > 0 ? $"{Wallet.Coins}/{coinGoal}" : Wallet.Coins.ToString();
             coinText.color = coinGoal > 0 && Wallet.Coins >= coinGoal ? new Color(1f, 0.82f, 0.35f) : new Color(0.97f, 0.9f, 0.78f);
