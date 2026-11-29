@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+using Puppet.Prototype;
+
 namespace Puppet.Apartment
 {
     /// <summary>
@@ -92,7 +94,7 @@ namespace Puppet.Apartment
 
         public static TextMesh Label(Transform parent, string text, Vector3 pos, float size, Color c)
         {
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font == null) font = GameFont.Font;
             var go = new GameObject("Label_" + text);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;

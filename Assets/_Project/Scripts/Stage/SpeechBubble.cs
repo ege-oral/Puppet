@@ -116,7 +116,7 @@ namespace Puppet.Apartment
             label = new GameObject("Text", typeof(RectTransform)).AddComponent<Text>();
             label.rectTransform.SetParent(body, false);
             Stretch(label.rectTransform, 0f);
-            label.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = GameFont.Font;
             label.fontSize = 46;
             label.color = Ink;
             label.alignment = TextAnchor.MiddleCenter;

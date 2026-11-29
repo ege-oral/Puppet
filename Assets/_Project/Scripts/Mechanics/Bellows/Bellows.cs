@@ -328,7 +328,7 @@ namespace Puppet.Prototype
             var label = new GameObject("Label", typeof(RectTransform)).AddComponent<Text>();
             label.rectTransform.SetParent(keyOutline, false);
             label.rectTransform.sizeDelta = new Vector2(318f, 58f);
-            label.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = GameFont.Font;
             label.fontSize = 38;
             label.color = Ink;
             label.alignment = TextAnchor.MiddleCenter;

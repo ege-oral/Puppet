@@ -12,7 +12,7 @@ namespace Kukla
         {
             get
             {
-                if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (font == null) font = global::Puppet.Prototype.GameFont.Font;
                 return font;
             }
         }

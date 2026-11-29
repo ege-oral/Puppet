@@ -122,7 +122,7 @@ namespace Puppet.Prototype
             deny = ProceduralAudio.Blip(220f, 0.3f, 0.2f);
             error = ProceduralAudio.Blip(140f, 0.35f, 0.25f);
             win = ProceduralAudio.Arpeggio(660f, 0.35f);
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = GameFont.Font;
         }
 
         /// <summary>Start. <paramref name="secret"/> = the keys of the route drawn in the opened file.</summary>

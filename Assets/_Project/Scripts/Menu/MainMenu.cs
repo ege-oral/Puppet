@@ -80,7 +80,7 @@ namespace Puppet.Menu
         void Awake()
         {
             if (font == null)
-                font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                font = GameFont.Font;
             Time.timeScale = 1f;
             Build();
             MusicSettings.Changed += OnMusicChanged;

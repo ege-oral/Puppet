@@ -351,7 +351,7 @@ namespace Puppet.Apartment
             coinText.rectTransform.anchorMin = coinText.rectTransform.anchorMax = coinText.rectTransform.pivot = new Vector2(1f, 1f);
             coinText.rectTransform.anchoredPosition = new Vector2(-70f, 4f);
             coinText.rectTransform.sizeDelta = new Vector2(260f, 64f);
-            coinText.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            coinText.font = GameFont.Font;
             coinText.fontSize = 56;
             coinText.alignment = TextAnchor.MiddleRight;
             coinText.verticalOverflow = VerticalWrapMode.Overflow; // PirataOne's line height is taller than the box

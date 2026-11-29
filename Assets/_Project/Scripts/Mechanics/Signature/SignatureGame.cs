@@ -358,7 +358,7 @@ namespace Puppet.Prototype
                 letGoText = new GameObject("LetGoHint", typeof(RectTransform)).AddComponent<Text>();
                 letGoText.rectTransform.SetParent(kbOverlay, false);
                 letGoText.rectTransform.sizeDelta = new Vector2(240f, 40f);
-                letGoText.font = Resources.Load<Font>("Fonts/PirataOne-Regular") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                letGoText.font = GameFont.Font;
                 letGoText.fontSize = 30;
                 letGoText.alignment = TextAnchor.MiddleCenter;
                 letGoText.horizontalOverflow = HorizontalWrapMode.Overflow;
