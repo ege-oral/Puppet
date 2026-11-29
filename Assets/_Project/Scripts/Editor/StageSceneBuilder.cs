@@ -81,7 +81,7 @@ namespace Puppet.PrototypeEditor
             street.boothSprite = LoadSprite(PropsDir + "Prop_ContestBooth.png");
             street.posterSprite = LoadSprite(PropsDir + "Prop_ContestPoster.png");
             street.hatSprite = LoadSprite(PropsDir + "Prop_HatCoins.png");
-            street.scissorsSprite = LoadSprite(PropsDir + "Prop_Scissors.png");
+            street.scissorsSprite = LoadSprite(PropsDir + "Prop_Scissors_Grey.png");
             street.priceTagSprite = LoadSprite(PropsDir + "Prop_Nameplate.png");
             street.mortimerSprite = LoadSprite("Assets/_Game/Art/Characters/Mortimer.png"); // null until it's drawn
             street.transform.position = new Vector3(120f, 0f, 0f);
@@ -420,6 +420,7 @@ namespace Puppet.PrototypeEditor
             // Bake the sets, their props and the NPC puppets into the scene: visible and editable in
             // the Scene view (Play reuses them instead of rebuilding).
             foreach (var stageSet in Object.FindObjectsByType<StageSet>(FindObjectsSortMode.None)) stageSet.EnsureBuilt();
+            foreach (var st in Object.FindObjectsByType<StreetSet>(FindObjectsSortMode.None)) st.DressShop(); // drawn shop art, baked too
             foreach (var station in Object.FindObjectsByType<Station>(FindObjectsSortMode.None)) station.EnsureBuilt();
 
             // Painted apartment: the coffee machine is in the painting, so the box counter goes.

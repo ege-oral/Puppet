@@ -40,7 +40,7 @@ namespace Puppet.Apartment
         [Tooltip("The judge's drawing (Assets/_Game/Art/Characters/Judge.png); a box puppet when empty.")]
         public Sprite judgeSprite;
         [Header("Old Mortimer's shop (drawn art; the box placeholders when empty)")]
-        [Tooltip("One drawn pair (Art/Props/Prop_Scissors.png): turned grey and tinted bronze / silver / gold for the window.")]
+        [Tooltip("One drawn pair, grey (Art/Props/Prop_Scissors_Grey.png), tinted bronze / silver / gold for the window. A coloured drawing is turned grey at load.")]
         public Sprite scissorsSprite;
         [Tooltip("Price tag under each pair (Art/Props/Prop_Nameplate.png): a coin + the price go on its plate.")]
         public Sprite priceTagSprite;
@@ -83,7 +83,8 @@ namespace Puppet.Apartment
         /// Mortimer). Runs at load on top of whatever is baked into the scene, so the set never has to
         /// be rebuilt; the boxes stay (hidden) so nothing that refers to them breaks.
         /// </summary>
-        void DressShop()
+        [ContextMenu("Dress Shop (bake the drawn art into the scene)")]
+        public void DressShop()
         {
             if (scissorsSprite != null && WindowScissors != null)
             {
@@ -154,6 +155,7 @@ namespace Puppet.Apartment
         /// <summary>A grey copy of a drawing (keeps the ink, loses the red handles) so a tint can make it any metal.</summary>
         static Sprite Greyscale(Sprite sp)
         {
+            if (sp.name.EndsWith("_Grey")) return sp; // already a grey drawing (Prop_Scissors_Grey)
             if (greys.TryGetValue(sp, out var g) && g != null) return g;
             var src = sp.texture;
             var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
