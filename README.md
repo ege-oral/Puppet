@@ -18,6 +18,22 @@ Edmund is an office worker by day and a street accordionist by night. He is also
 
 We made Unstrung in 48 hours for [41 PlayLab 2026](https://itch.io/jam/41-playlab-2026), hosted by the Kocaeli University Software Club at Kocaeli Teknopark. The theme was **controlling**. Three of us, sixteen games, **2nd place**. The jury kept coming back to the control scheme: almost the entire game is your fingers holding letters down.
 
+<p align="center">
+  <img src="Docs/images/menu.jpg" alt="Main menu on a puppet-theater stage. The banner reads: Do you believe you ever had a choice?" width="100%">
+</p>
+&nbsp;
+<p align="center">
+  <img src="Docs/images/home.jpg" alt="Edmund in his apartment, lifted over the bed by the hand" width="49%">
+  &nbsp;
+  <img src="Docs/images/office.jpg" alt="The office. Edmund and a coworker, each on their own strings" width="49%">
+</p>
+&nbsp;
+<p align="center">
+  <img src="Docs/images/chord.jpg" alt="One letter to press and hold, with the keyboard waiting underneath" width="49%">
+  &nbsp;
+  <img src="Docs/images/chord-held.jpg" alt="Three keys held at once: Q, T and A, marked on the keyboard" width="49%">
+</p>
+
 ## Three days, three pairs of scissors
 
 Ashworth is a small Victorian town. Each day is the apartment, then the office, then the street. The scissors for each string are a different kind of trouble.
@@ -58,22 +74,6 @@ Buying gaming keyboards was not a fix. The game had to stay inside what a normal
 - When a balloon times out while other keys are already down, the first miss is treated as the keyboard. That balloon moves to a nearby letter and the timer starts again, with no fail. The same miss a second time is saved on that machine (`PlayerPrefs`), and the game stops asking for that combination.
 
 The result is a finger-twister that still finishes on the keyboard it is being played on.
-
-## Screenshots
-
-<p align="center">
-  <img src="Docs/images/menu.png" alt="Main menu on a puppet-theater stage" width="49%">
-  <img src="Docs/images/stage.png" alt="Edmund on a theater set, a cage and a painting behind him" width="49%">
-</p>
-
-<p align="center">
-  <img src="Docs/images/workshop.png" alt="Backstage workshop, two puppets, hands and strings coming in from above" width="49%">
-  <img src="Docs/images/street.png" alt="Edmund busking on a night street" width="49%">
-</p>
-
-<p align="center">
-  <img src="Docs/images/chords.png" alt="On-screen keyboard with letter balloons to hold" width="70%">
-</p>
 
 ## Running the project
 
