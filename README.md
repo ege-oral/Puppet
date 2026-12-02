@@ -34,6 +34,9 @@ We made Unstrung in 48 hours for [41 PlayLab 2026](https://itch.io/jam/41-playla
   <img src="Docs/images/chord-held.jpg" alt="Three keys held at once: Q, T and A, marked on the keyboard" width="49%">
 </p>
 
+![Puppet gameplay demo](Docs/images/gameplay.gif)
+
+
 ## Three days, three pairs of scissors
 
 Ashworth is a small Victorian town. Each day is the apartment, then the office, then the street. The scissors for each string are a different kind of trouble.
